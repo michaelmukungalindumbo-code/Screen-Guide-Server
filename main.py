@@ -640,7 +640,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.13"
+SERVER_VERSION = "1.14"
 
 
 @app.get("/health")
@@ -1477,6 +1477,11 @@ def _feed_screen(labels: list) -> bool:
 # "Tap Create to start a new video.": the whole task again. Staged: no_restart.
 _RESTART_SAY = re.compile(r"\b(?:start|make|upload|record|create|post)\s+(?:a\s+)?(?:new|another)\b|\banother (?:video|short|post|photo)\b", re.I)
 _FINAL_TOLD = re.compile(r"\btap\s+[\"\u201c]?(?:upload|upload short|upload video|post|publish|send|share now)[\"\u201d]?(?=[\s.,!]|$)", re.I)
+# 1.14 (the owner's phone, 30 Nov, "Update Claude in the Play Store"): after Update, "Pending…" and "71% of 14.32 MB" showed,
+# and the guide went round the Play Store until the per-minute limit stopped it. Staged: update_under_way.
+_UPDATING = re.compile(r"^(?:pending\b|\d{1,3}\s?% of\b|downloading\b|installing\b)", re.I)
+_UPDATE_TOLD = re.compile(r"\btap\s+[\"\u201c]?update[\"\u201d]?(?=[\s.,!]|$)", re.I)
+_UPDATE_UNDER_WAY_SAY = "The update has started. It finishes by itself, even if you leave this page."
 _UPLOAD_STARTED = re.compile(r"^uploading\b(?!.*\b(?:paused|failed|stopped|error|waiting))|\bprocessing will begin shortly\b", re.I)
 
 
@@ -2419,6 +2424,13 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
             done, label, say = True, None, _DONE_SAY.get(lang, _DONE_SAY["en"])
             ended_by = "the screen said it is finished"
             break
+    if (not done and re.search(r"\bupdate\b", goal, re.I) and any(_UPDATE_TOLD.search(h) for h in history)
+            and any(_UPDATING.search(w) for w in low_words) and "cancel" in low_words
+            and _staged("update_under_way", x_tester == "1")):   # 1.14: the download is under way
+        STATS["update_under_way"] += 1
+        _fired("update_under_way")
+        done, label, say = True, None, _UPDATE_UNDER_WAY_SAY if lang == "en" else _DONE_SAY.get(lang, _DONE_SAY["en"])
+        ended_by = "the update is downloading"
     if (not done and _MAKING.search(goal) and _RESTART_SAY.search(say) and any(_FINAL_TOLD.search(h) for h in history)
             and _staged("no_restart", x_tester == "1")):   # 1.12: after Upload, never the task again
         STATS["no_restart"] += 1
@@ -3408,7 +3420,8 @@ STAGED = {              # rule name -> the server version that brought it
     "feed_not_gallery": "1.11",    # a feed of other people's videos (Share, More actions...) is never a picker of their own
     "upload_started": "1.11",
     "no_restart": "1.12",
-    "picker_title": "1.13",        # on a file picker, never the ring on its own title ("Recent"): pick the file, or search          # after the upload (post, send) button was tapped, "start a new ..." ends the guide      # "Uploading", "Processing will begin shortly" after the upload button: done    # Play Store's "Update all" is rung only when the goal asks for every app (data costs money)      # YouTube, TikTok, Reels, Shorts: the gallery asks for a video, never "Tap the photo you want"       # a finished guide never ends with "go back" or "tap the back arrow": it says it is done           # Play Store results: never the Install of a Sponsored app; the wanted app's name instead
+    "picker_title": "1.13",
+    "update_under_way": "1.14",    # an app update downloading (Pending, "71% of 14 MB") after Update was tapped: done        # on a file picker, never the ring on its own title ("Recent"): pick the file, or search          # after the upload (post, send) button was tapped, "start a new ..." ends the guide      # "Uploading", "Processing will begin shortly" after the upload button: done    # Play Store's "Update all" is rung only when the goal asks for every app (data costs money)      # YouTube, TikTok, Reels, Shorts: the gallery asks for a video, never "Tap the photo you want"       # a finished guide never ends with "go back" or "tap the back arrow": it says it is done           # Play Store results: never the Install of a Sponsored app; the wanted app's name instead
     "no_box_typing": "1.07",       # "keep typing" with no text box open: asked again
 }
 STAGE_HOURS = 24
