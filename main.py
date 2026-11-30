@@ -640,7 +640,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.12"
+SERVER_VERSION = "1.13"
 
 
 @app.get("/health")
@@ -1248,6 +1248,9 @@ _PLUS_NAME = re.compile(r"^(create|create new|new|add|add new|compose|new chat|n
 _FILE_PICKER = ("recent", "images", "audio", "videos", "documents", "downloads", "show roots", "files in other apps", "large files", "this week")
 _FILE_WORDS = re.compile(r"\b(files?|documents?|photos?|pictures?|videos?|folders?|recent|images|downloads|audio)\b", re.I)
 _PICK_FILE = {"en": "Tap the file you want to upload.", "ny": "Dinani fayilo imene mukufuna.", "bem": "Kandeni pa fayilo mulefwaya."}
+# 1.13 (#121, the owner's phone, 30 Nov): the file picker opened on "Recent", its own title; "Tap Recent" twice did nothing.
+_PICKER_TITLE_SAY = "Tap your file in this list. If it is not here, tap \u201cSearch\u201d and type its name."
+_CHOOSE_FILE = re.compile(r"\b(?:the|your)\s+(?:\S+\s+){0,2}files?\b", re.I)   # "Tap the file you want", "Tap your … file"
 # The screen says the task is finished ("1 upload complete"): seen, the AI went on to "Tap Create new" again.
 _FINISHED = [(re.compile(r"\bupload"), re.compile(r"\b(\d+ )?uploads? (complete|completed|finished|done)\b|\b(file|video|photo|\d+ files?) uploaded\b|\buploaded successfully\b|\bsuccessfully uploaded\b|\bupload successful\b"
                                                     # YouTube after "Upload Short": the upload is under way and goes on by itself (3 Nov)
@@ -2456,10 +2459,17 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
             label = plus
             say = _one_action(say, True)
     # Android's file list: the person picks their own file. Old steps ("Tap the + button, then Upload") do not apply.
-    if not done and sum(1 for w in low_words if w in _FILE_PICKER) >= 3 and re.search(r"\b(upload|attach|send|share)\b", goal, re.I):
+    file_picker = not done and sum(1 for w in low_words if w in _FILE_PICKER) >= 3 and bool(re.search(r"\b(upload|attach|send|share)\b", goal, re.I))
+    if file_picker:
         if not _FILE_WORDS.search(say) and not (label and label.lower() in _FILE_PICKER):
             STATS["file_picker_fixed"] += 1
             label, say = None, _PICK_FILE.get(lang, _PICK_FILE["en"])
+        elif (label and label.lower() in _FILE_PICKER and not any(_plain(l) == label and not l.rstrip().lower().endswith("[text]") for l in labels)
+              and _staged("picker_title", x_tester == "1")):   # 1.13: "Recent" is the page's own title here, not a button
+            STATS["picker_title"] += 1
+            _fired("picker_title")
+            has_search = any(_plain(l).lower() == "search" for l in labels)
+            label, say = None, (_PICKER_TITLE_SAY if lang == "en" and has_search else _PICK_FILE.get(lang, _PICK_FILE["en"]))
     if label and _EXITISH.match(label) and _MAKING.search(goal):
         fwd = next((_plain(l) for l in labels if _FORWARD.match(_plain(l)) and not l.rstrip().lower().endswith("[text]")), None)
         # 4 Nov, YouTube's Shorts editor: Next is plain words inside a tappable box ([text]), so "Tap Exit editor" stayed
@@ -2562,8 +2572,9 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
     need_picture = bool(not label and x is None and not image and not look and not is_gallery and not done and (_ICON.search(say) or missing_pic))
     if need_picture:
         STATS["picture_wanted"] += 1
+    chose_file = file_picker and not label and bool(_CHOOSE_FILE.search(say))   # 1.13 (#122): the person picks, by design
     watch = _watch_step(install_id, x_tester == "1", goal, labels, history, body.note, body.stuck, label, say, x, look, done,
-                        need_picture, is_gallery, time.time() - t0, ai_empty, lang, dev, image, body.tapped, tally, ended_by)
+                        need_picture, is_gallery or chose_file, time.time() - t0, ai_empty, lang, dev, image, body.tapped, tally, ended_by)
     ws = _sessions.get(install_id) if x_tester == "1" else None
     if breaking and ws and ws["steps"]:
         _add_problem(ws, "circles", len(ws["steps"]), note=why_round,
@@ -3396,7 +3407,8 @@ STAGED = {              # rule name -> the server version that brought it
     "update_all_asked": "1.10",
     "feed_not_gallery": "1.11",    # a feed of other people's videos (Share, More actions...) is never a picker of their own
     "upload_started": "1.11",
-    "no_restart": "1.12",          # after the upload (post, send) button was tapped, "start a new ..." ends the guide      # "Uploading", "Processing will begin shortly" after the upload button: done    # Play Store's "Update all" is rung only when the goal asks for every app (data costs money)      # YouTube, TikTok, Reels, Shorts: the gallery asks for a video, never "Tap the photo you want"       # a finished guide never ends with "go back" or "tap the back arrow": it says it is done           # Play Store results: never the Install of a Sponsored app; the wanted app's name instead
+    "no_restart": "1.12",
+    "picker_title": "1.13",        # on a file picker, never the ring on its own title ("Recent"): pick the file, or search          # after the upload (post, send) button was tapped, "start a new ..." ends the guide      # "Uploading", "Processing will begin shortly" after the upload button: done    # Play Store's "Update all" is rung only when the goal asks for every app (data costs money)      # YouTube, TikTok, Reels, Shorts: the gallery asks for a video, never "Tap the photo you want"       # a finished guide never ends with "go back" or "tap the back arrow": it says it is done           # Play Store results: never the Install of a Sponsored app; the wanted app's name instead
     "no_box_typing": "1.07",       # "keep typing" with no text box open: asked again
 }
 STAGE_HOURS = 24
