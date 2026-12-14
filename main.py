@@ -651,7 +651,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.17"
+SERVER_VERSION = "1.18"
 
 
 @app.get("/health")
@@ -1516,7 +1516,8 @@ _UPLOAD_STARTED = re.compile(r"^uploading\b(?!.*\b(?:paused|failed|stopped|error
 
 
 def _gallery_fix(goal: str, labels: list, label, say: str, lang: str, explain: bool = False, told: str = "",
-                 video_first: bool = False, back=None, tab_rule: bool = False, backup_rule: bool = False, video_app: bool = False):
+                 video_first: bool = False, back=None, tab_rule: bool = False, backup_rule: bool = False, video_app: bool = False,
+                 plus_rule: bool = False):
     """On a picker of the person's own videos or photos, in any app, they choose; the AI only says how. Seen on a
     phone: it pointed at YouTube's "Videos" album menu twice, then at "0:14", and never mentioned the "+" that adds
     videos YouTube cannot see yet. One shows: ring it. No video shows: ring the "+". Several: no ring.
@@ -1524,7 +1525,8 @@ def _gallery_fix(goal: str, labels: list, label, say: str, lang: str, explain: b
     explanation instead of the sentence they already heard: the AI's own words when safe, else a plain one.
     video_first: the staged rule "video_before_plus" (see _plus_second). back: the staged rule "after_plus".
     tab_rule: the staged rule "chosen_tab" (see _chosen_tab)."""
-    lbl, tmpl, kind, plus, items = _gallery_pick(goal, labels, label, say, lang, video_first, back, tab_rule, backup_rule, video_app)
+    lbl, tmpl, kind, plus, items = _gallery_pick(goal, labels, label, say, lang, video_first, back, tab_rule, backup_rule, video_app,
+                                                 plus_rule)
     if tmpl is None:
         return label, say
     if not explain:
@@ -1580,7 +1582,7 @@ def _media_kind(goal: str, videos: list, video_app: bool = False) -> str:
 
 
 def _gallery_pick(goal: str, labels: list, label, say: str, lang: str, video_first: bool = False, back=None,
-                  tab_rule: bool = False, backup_rule: bool = False, video_app: bool = False):
+                  tab_rule: bool = False, backup_rule: bool = False, video_app: bool = False, plus_rule: bool = False):
     """(label, sentence, kind, plus, items), or a None sentence when this is not a choosing moment in a gallery.
     back: the staged rule "after_plus" (see _plus_back): fingerprints of the items there before they went to the "+"."""
     is_gallery, videos, photos, more = _gallery(labels)
@@ -1601,6 +1603,14 @@ def _gallery_pick(goal: str, labels: list, label, say: str, lang: str, video_fir
     second = video_first and _plus_second(label, say, more)
     if second:
         _fired("video_before_plus")
+    # 1.18 (the owner's phone, 14 Dec): back on YouTube's gallery from the "+" and the photo picker, with his new video in
+    # it, the helper said "Tap “Select more media” to find your videos." and rang the "+" again: round and round. Once they
+    # have been through the "+", it is not a way forward any more: the choosing sentence (their new video) replaces it.
+    if plus_rule and back is not None and more and not leaving and (
+            (label and (_key(label) == _key(more) or label.strip() == "+")) or (not label and (more.lower() in say.lower() or " + " in " %s " % say))):
+        STATS["plus_not_again"] += 1
+        _fired("plus_not_again")
+        leaving = True
     if label and not leaving and not second and not (_ALBUM.match(label) or _VIDEO_ITEM.match(label) or _PHOTO_ITEM.match(label)):
         return label, None, "", "", []   # Next, Done, Gallery, the "+" itself...: the AI is past choosing
     if not label and not leaving and not (_CHOOSING.search(say) and _MEDIA_WORDS.search(say)):
@@ -2442,7 +2452,8 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
                               video_first=not asked and _staged("video_before_plus", x_tester == "1"),
                               back=back if not asked and _staged("after_plus", x_tester == "1") else None,
                               tab_rule=_staged("chosen_tab", x_tester == "1"), backup_rule=_staged("backup_goal", x_tester == "1"),
-                              video_app=_staged("video_app_goal", x_tester == "1"))
+                              video_app=_staged("video_app_goal", x_tester == "1"),
+                              plus_rule=_staged("plus_not_again", x_tester == "1"))
     found = _search_for_app(goal, labels, label, say) if lang == "en" and not data.get("done") else None
     if found and _staged("search_for_app", x_tester == "1"):
         STATS["search_for_app"] += 1
@@ -3456,6 +3467,7 @@ STAGED = {              # rule name -> the server version that brought it
     "upload_started": "1.11",
     "no_restart": "1.12",
     "picker_title": "1.13",
+    "plus_not_again": "1.18",      # back on the gallery from its "+" (and the photo picker): never the "+" again, their video
     "player_not_gallery": "1.17",  # a playing video (Minimize, "2:30 / 3:58", Next video...) is never a picker of their own
     "update_under_way": "1.14",    # an app update downloading (Pending, "71% of 14 MB") after Update was tapped: done        # on a file picker, never the ring on its own title ("Recent"): pick the file, or search          # after the upload (post, send) button was tapped, "start a new ..." ends the guide      # "Uploading", "Processing will begin shortly" after the upload button: done    # Play Store's "Update all" is rung only when the goal asks for every app (data costs money)      # YouTube, TikTok, Reels, Shorts: the gallery asks for a video, never "Tap the photo you want"       # a finished guide never ends with "go back" or "tap the back arrow": it says it is done           # Play Store results: never the Install of a Sponsored app; the wanted app's name instead
     "no_box_typing": "1.07",       # "keep typing" with no text box open: asked again
