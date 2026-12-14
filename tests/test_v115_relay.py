@@ -48,5 +48,5 @@ stopped = [main._ip_check(Req({"cf-connecting-ip": WORKER, "x-relay": "1", "x-in
            for i in range(main.NEW_IDS_PER_IP_HOUR + 5)]
 assert any(stopped)
 
-assert main.SERVER_VERSION == "1.15"
+assert main.SERVER_VERSION >= "1.15"
 print("v115 relay ok")

@@ -651,7 +651,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.15"
+SERVER_VERSION = "1.16"
 
 
 @app.get("/health")
@@ -4915,6 +4915,13 @@ def _watch_step(install_id, tester, goal, labels, history, note, stuck, label, s
     n = len(s["steps"]) + 1
     asked = stuck and bool(note.strip())
     told = _last_told(history)
+    if n == 1:
+        # 1.16 (the owner's phone, 14 Dec, "Which app is using up my data?"): ScreenGuide's own guide took him through
+        # Settings, "SIM & Network Settings" and "Data Usage", then the helper went on from the data screen. The review saw
+        # only the helper's steps and reported "Step 1 is not Settings: start the guide from the Settings app". The steps
+        # he had already followed are kept, so the review knows how the person got to step 1's screen.
+        s["before"] = [_clean_text(h[len("Told:"):].strip() if h.startswith("Told:") else h, 140, ours=True)
+                       for h in history if h and not h.startswith("User said:")][-8:]
     _learn_words(install_id, labels)
     step = {"n": n, "screen": [_clean_label(l) for l in labels[:60]], "told_before": _clean_text(told, 140, ours=True),
             "note": _clean_text(note, 100), "stuck": bool(stuck), "label": _clean_word(label) if label else None,
@@ -5061,6 +5068,10 @@ async def _watch_review_cards(s: dict, pics: list = ()) -> list:
                 ". No goal was set, so ScreenGuide was watching only and gave no instructions: that is normal, never report missing guidance"))
     else:
         user = ""
+    if s.get("before"):
+        user += ("<before_helper>%s</before_helper>\nScreenGuide already guided the person through these steps, in order, "
+                 "before step 1 below: they are how the person got to step 1's screen. The guide did not start at step 1.\n"
+                 % _safe(json.dumps(s["before"], ensure_ascii=False), 1200))
     user += "<goal>%s</goal>\n<steps>\n%s\n</steps>\n<rules_noticed>\n%s\n</rules_noticed>" % (
         _safe(s["goal"], 200), _safe(json.dumps(s["steps"], ensure_ascii=False), 9000),
         _safe(json.dumps([{"step": c["step"], "kind": c["kind"], "title": c["title"]} for c in cards], ensure_ascii=False), 2000))
