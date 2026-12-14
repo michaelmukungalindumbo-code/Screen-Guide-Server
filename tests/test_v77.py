@@ -13,9 +13,9 @@ class Client:
     def __init__(self, out): self.messages = Msgs(out)
 def J(label, say): return json.dumps({"label": label, "say": say, "done": False, "x": None, "y": None, "look_for": None})
 GOAL = "Upload a video in the YouTube app"
-def step(labels, label, say, tester=True, i="dev77"):
+def step(labels, label, say, tester=True, i="dev77", told="Tap “Done” to finish picking."):
     main._claude_client = Client([J(label, say), J(label, say)])
-    return run(main.next_step(main.Next(goal=GOAL, labels=labels, history=["Tap “Done” to finish picking."]),
+    return run(main.next_step(main.Next(goal=GOAL, labels=labels, history=[told]),
                               x_app_token="tok", x_install_id=i, x_tester="1" if tester else ""))
 
 # 4 Nov, 15:39: the person added their video with YouTube's "+" (Select more media) and tapped Done in the picker.
@@ -26,18 +26,32 @@ TOP = ["Video [selected]", "Short [tap]", "Live [tap]", "Post [tap]", "Close [ta
 GAL = TOP + ["0:06 [tap]", "0:13 [tap]", "0:21 [tap]", "0:09 [tap]", "0:14 [tap]"]
 SAID = "Tap your video, or tap Select more media if it is not here."
 assert "video_before_plus" in main.STAGED
-r = step(GAL, "Select more media", SAID)
+# On the gallery before going through its "+" (the first visit): the 0.77 rule as it was
+CREATE = "Tap “Create”."
+r = step(GAL, "Select more media", SAID, i="dev77a", told=CREATE)
 assert r["label"] is None and r["say"] == "Tap the video you want, or tap + if it is not here.", r   # several: they choose
-r = step(TOP + ["0:06 [tap]"], "Select more media", SAID)
+r = step(TOP + ["0:06 [tap]"], "Select more media", SAID, i="dev77b", told=CREATE)
 assert r["label"] == "0:06" and r["say"] == "Tap your video, or tap + if it is not here.", r         # one: ring it
-r = step(TOP, "Select more media", SAID)
+r = step(TOP, "Select more media", SAID, i="dev77c", told=CREATE)
 assert r["label"] == "Select more media" and r["say"] == "Tap + to choose your video.", r            # none: the + it is
-
 # When the "+" is what the AI means first, it stays (their video is not there, or they asked for more)
-r = step(GAL, "Select more media", "Tap “Select more media” to add more videos.")
+r = step(GAL, "Select more media", "Tap “Select more media” to add more videos.", i="dev77d", told=CREATE)
 assert r["label"] == "Select more media", r
-r = step(GAL, "Select more media", "Tap Select more media, or tap your video if you can see it.")
+r = step(GAL, "Select more media", "Tap Select more media, or tap your video if you can see it.", i="dev77e", told=CREATE)
 assert r["label"] == "Select more media", r
+
+# This test's own story, just after Done in the picker: the ring still follows the video, never the "+". Since 1.19
+# (the owner's phone, 14 Dec: "Tap the video you want, or tap + if it is not here." right after Done, the + again) the
+# "+" is not offered again there either, in the words or the ring (picker_done_back, with 1.18's plus_not_again);
+# Help with a reason still lets the AI choose it (below).
+r = step(GAL, "Select more media", SAID)
+assert r["label"] is None and r["say"] == "Tap the video you want.", r                               # several: they choose
+r = step(TOP + ["0:06 [tap]"], "Select more media", SAID, i="dev77f")
+assert r["label"] == "0:06" and r["say"] == "Tap your video.", r                                     # one: ring it
+r = step(TOP, "Select more media", SAID, i="dev77g")
+assert r["label"] == "Select more media" and r["say"] == "Tap + to choose your video.", r            # none: the + it is
+r = step(GAL, "Select more media", "Tap “Select more media” to add more videos.", i="dev77i")
+assert r["label"] is None and r["say"] == "Tap the video you want.", r
 main._claude_client = Client([J("Select more media", SAID)] * 3)        # they said in Help why: the AI's choice stands
 r = run(main.next_step(main.Next(goal=GOAL, labels=GAL, stuck=True, note="my video is not there"),
                        x_app_token="tok", x_install_id="dev77h", x_tester="1"))
