@@ -651,7 +651,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.16"
+SERVER_VERSION = "1.17"
 
 
 @app.get("/health")
@@ -1480,6 +1480,25 @@ def _feed_screen(labels: list) -> bool:
     low = " | ".join(p.lower() for p in plain)
     return bool(is_gallery and videos and not photos and not more and all(_DUR.match(v) for v in videos)
                 and not any(w in low for w in _GALLERY_WORDS) and any(_FEED_WORD.match(p) for p in plain))
+
+
+# 1.17 (the owner's phone, 14 Dec, "How do I upload content on YouTube", v0.150): the same trap as #115 again. YouTube opened
+# on a playing video with its playlist panel ("Mix - …", "Mixes are playlists YouTube makes for you", lengths 3:57, 3:42,
+# 3:41) instead of the page with Share and Subscribe, so it was not taken for a feed, and the picker rule replaced the
+# helper's step with "Tap the video you want." After Help the helper said "Tap “Minimize” to make it small", which was
+# right. A screen with the video player's own buttons (Minimize, Next video, Enter fullscreen…) or a playing position
+# ("2:30 / 3:58") is a player of other people's videos, never the person's own picker. Staged: player_not_gallery.
+_PLAYER_WORD = re.compile(r"^(?:minimi[sz]e|play video|pause video|next video|previous video|enter fullscreen|exit fullscreen|"
+                          r"action menu|loop playlist|shuffle playlist|close miniplayer|expand miniplayer)$", re.I)
+_PLAY_POS = re.compile(r"^\d{1,2}:\d{2}(?::\d{2})?\s*/\s*\d{1,2}:\d{2}(?::\d{2})?$")
+
+
+def _player_screen(labels: list) -> bool:
+    is_gallery, videos, photos, more = _gallery(labels)
+    plain = [_plain(l) for l in labels]
+    low = " | ".join(p.lower() for p in plain)
+    return bool(is_gallery and videos and not photos and not more and all(_DUR.match(v) for v in videos)
+                and not any(w in low for w in _GALLERY_WORDS) and any(_PLAYER_WORD.match(p) or _PLAY_POS.match(p) for p in plain))
 
 
 # 1.11 (#116): after "Upload Short", YouTube's page said "Uploading" and "Processing will begin shortly"; the guide went on
@@ -2414,6 +2433,11 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
     if feed and _CHOOSING.search(say) and _MEDIA_WORDS.search(say):
         _fired("feed_not_gallery")
         STATS["feed_not_gallery"] += 1
+    if not feed and _player_screen(labels) and _staged("player_not_gallery", x_tester == "1"):   # 1.17
+        feed = True
+        if _gallery_fix(goal, labels, label, say, lang, told=told_last) != (label, say):   # it would have replaced the step
+            _fired("player_not_gallery")
+            STATS["player_not_gallery"] += 1
     label, say = (label, say) if feed else _gallery_fix(goal, labels, label, say, lang, explain=body.stuck, told=told_last,
                               video_first=not asked and _staged("video_before_plus", x_tester == "1"),
                               back=back if not asked and _staged("after_plus", x_tester == "1") else None,
@@ -3432,6 +3456,7 @@ STAGED = {              # rule name -> the server version that brought it
     "upload_started": "1.11",
     "no_restart": "1.12",
     "picker_title": "1.13",
+    "player_not_gallery": "1.17",  # a playing video (Minimize, "2:30 / 3:58", Next video...) is never a picker of their own
     "update_under_way": "1.14",    # an app update downloading (Pending, "71% of 14 MB") after Update was tapped: done        # on a file picker, never the ring on its own title ("Recent"): pick the file, or search          # after the upload (post, send) button was tapped, "start a new ..." ends the guide      # "Uploading", "Processing will begin shortly" after the upload button: done    # Play Store's "Update all" is rung only when the goal asks for every app (data costs money)      # YouTube, TikTok, Reels, Shorts: the gallery asks for a video, never "Tap the photo you want"       # a finished guide never ends with "go back" or "tap the back arrow": it says it is done           # Play Store results: never the Install of a Sponsored app; the wanted app's name instead
     "no_box_typing": "1.07",       # "keep typing" with no text box open: asked again
 }
