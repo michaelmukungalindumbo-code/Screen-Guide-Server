@@ -66,6 +66,12 @@ JSON_RETRIES = max(0, min(2, int(os.getenv("JSON_RETRIES", "2"))))
 LOG_SAMPLES = os.getenv("LOG_SAMPLES", "0") == "1"                  # keep the last 100 questions in memory (numbers removed)
 IP_PER_MINUTE = int(os.getenv("IP_PER_MINUTE", "120"))
 NEW_IDS_PER_IP_HOUR = int(os.getenv("NEW_IDS_PER_IP_HOUR", "30"))
+# 1.15 (14 Dec): the owner's mobile network refuses to connect to Render (even Render's own website: "refused to
+# connect"), so the app also reaches this server through a relay on Cloudflare, which passes requests on unchanged.
+# Everything through the relay comes from Cloudflare's one address; the relay adds the phone's own address with a key
+# that only it and Render hold (RELAY_KEY, set on both), so the per-network limits still see each network. Without the
+# right key the added address is ignored.
+RELAY_KEY = os.getenv("RELAY_KEY", "")
 PROMPT_VERSION = "70"   # change when the prompts change, so ratings can be compared
 STARTED = time.time()
 # Where one guide step's time goes: how often the AI was asked and why, timeouts, backups (#20: nobody could tell)
@@ -600,6 +606,9 @@ _ip_ids = defaultdict(dict)    # network address -> {install id: first seen}, fo
 
 def _ip(request) -> str:
     h = request.headers
+    relayed_for = (h.get("x-relay-for") or "").strip()
+    if relayed_for and RELAY_KEY and hmac.compare_digest((h.get("x-relay-key") or "").encode(), RELAY_KEY.encode()):
+        return relayed_for[:64]
     ip = h.get("cf-connecting-ip") or h.get("true-client-ip") or h.get("x-forwarded-for", "").split(",")[0]
     return ip.strip() or getattr(getattr(request, "client", None), "host", "") or "?"
 
@@ -608,6 +617,8 @@ def _ip_check(request):
     """Stops one computer from pretending to be many phones to get around the per-phone limits.
     Limits are generous because many mobile users share one network address."""
     now, ip = time.time(), _ip(request)
+    if request.headers.get("x-relay"):     # 1.15: how many asks and steps came through the relay (the report page)
+        STATS["relayed"] += 1
     if len(_ip_minute) > 20000:
         _ip_minute.clear(); _ip_ids.clear()
     q = _ip_minute[ip]
@@ -640,7 +651,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.14"
+SERVER_VERSION = "1.15"
 
 
 @app.get("/health")
