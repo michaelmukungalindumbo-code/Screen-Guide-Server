@@ -651,7 +651,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.19"
+SERVER_VERSION = "1.20"
 
 
 @app.get("/health")
@@ -1993,6 +1993,33 @@ async def _known_load():
         log.warning("Known screens could not be read: %s", str(e)[:160])
 
 
+# 1.20 (the owner's phone, 22 Dec, #140 and #141, "Upload a video in the YouTube app"): in Android's photo picker he only
+# scrolled, looking for his video, and the guide said "Tap “Done” to use the video you picked." The "10" beside Done was
+# what YouTube already had, not his choice. He tapped Done, nothing was added, and back on YouTube's gallery "Tap the video
+# you want." left out the + he still needed. The picker's first count is remembered: Done is the step only once it goes up.
+_PICK_COUNT = re.compile(r"^(\d{1,3})$|^(?:done|add|select)\s*\((\d{1,3})\)$|^(\d{1,3}) selected$", re.I)
+_PICK_THEN_DONE = {"video": "Tap the video you want, then tap Done.", "photo": "Tap the photo you want, then tap Done.",
+                   "": "Tap the photo or video you want, then tap Done."}
+
+
+def _picker_count(labels: list):
+    """The number already chosen in the phone's photo picker, or None when this is not one or shows no number."""
+    plain = [_plain(l) for l in labels]
+    low = {p.lower() for p in plain}
+    if "photos" not in low or not low & {"collections", "albums"} or not any(re.match(r"(?:done|add|select)\b", p) for p in low):
+        return None
+    found = [next(int(g) for g in m.groups() if g) for m in map(_PICK_COUNT.match, plain) if m]
+    return found[0] if len(found) == 1 else None
+
+
+def _picked_more(st: dict, count) -> bool:
+    """Whether they have chosen something since this picker opened. Remembers its first count in the guide's state."""
+    p = st.setdefault("pick", {"base": count, "now": count})
+    p["now"] = count
+    p["base"] = min(p["base"], count)   # they unticked one
+    return count > p["base"]
+
+
 async def _known_save(force: bool = False):
     if not _known_state["dirty"] or _known_state["busy"]:
         return
@@ -2462,6 +2489,15 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
         loop["plus_used"] = True
         STATS["picker_done_back"] += 1
         _fired("picker_done_back")
+    count = _picker_count(labels)
+    picked_more = _picked_more(loop, count) if count is not None else None
+    if count is None and _gallery(labels)[3]:   # the app's own gallery again: that visit to the picker is over
+        pick = loop.pop("pick", None)
+        if (back is not None and pick and pick["now"] <= pick["base"] and not _PICKED_DONE.match(told_last)
+                and _staged("picker_count", x_tester == "1")):
+            back = None   # 1.20: nothing was added there, so the "+" is still the way to their video
+            loop["plus_used"] = False
+            STATS["picker_nothing_added"] += 1
     feed = _feed_screen(labels) and _staged("feed_not_gallery", x_tester == "1")
     if feed and _CHOOSING.search(say) and _MEDIA_WORDS.search(say):
         _fired("feed_not_gallery")
@@ -2482,6 +2518,13 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
     # 1.19: the gallery rule wrote its own sentence: the helper's spot in the picture (its x, y) was for the helper's words
     # (seen in the replay: "Tap the video you want, or tap + if it is not here." with the ring on the "+" spot)
     spot_ok = not (gal_before != (label, say) and _staged("gallery_words_ring", x_tester == "1"))
+    if (picked_more is False and not asked and not data.get("done") and _staged("picker_count", x_tester == "1")
+            and (_PICKED_DONE.match(say) or (label and re.match(r"(?:done|add|select)\b", label, re.I)))):   # 1.20
+        STATS["picker_count"] += 1
+        _fired("picker_count")
+        kind = "video" if re.search(r"\bvideos?\b", goal, re.I) or _VIDEO_APP_GOAL.search(goal) else "photo" if re.search(r"\b(?:photo|picture|image)s?\b", goal, re.I) else ""
+        label, say = None, (_PICK_THEN_DONE[kind] if lang == "en" else _PICK.get(lang, _PICK["en"])[kind or "photo"]["many"])
+        spot_ok = False
     found = _search_for_app(goal, labels, label, say) if lang == "en" and not data.get("done") else None
     if found and _staged("search_for_app", x_tester == "1"):
         STATS["search_for_app"] += 1
@@ -3495,6 +3538,7 @@ STAGED = {              # rule name -> the server version that brought it
     "upload_started": "1.11",
     "no_restart": "1.12",
     "picker_title": "1.13",
+    "picker_count": "1.20",        # the photo picker's Done is the step only once the count beside it has gone up
     "gallery_words_ring": "1.19",  # on a gallery, the words and the ring agree: never "Tap your video" with the ring on the "+"
     "picker_done_back": "1.19",    # just after Done in the photo picker, the gallery's "+" is not offered again
     "plus_not_again": "1.18",      # back on the gallery from its "+" (and the photo picker): never the "+" again, their video
