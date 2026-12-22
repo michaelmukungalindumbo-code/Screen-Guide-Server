@@ -651,7 +651,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.20"
+SERVER_VERSION = "1.21"
 
 
 @app.get("/health")
@@ -2002,6 +2002,47 @@ _PICK_THEN_DONE = {"video": "Tap the video you want, then tap Done.", "photo": "
                    "": "Tap the photo or video you want, then tap Done."}
 
 
+# 1.21 (the owner's phone, 23 Dec, "How do I cancel a payment subscription for an app"): the Play Store's page said
+# "Canceled. Your subscription will end on Jan 8, 2027", and the guide said "Tap the arrow to return to your subscriptions
+# list", then sent him in again: round and round. A cancelled subscription is the end of that goal. Only on the page of
+# one subscription (its list can hold others that are still active). Staged: already_so.
+_CANCEL_SUB_GOAL = re.compile(r"\b(?:cancel|stop|end)\w*\b.{0,60}\bsubscri\w+|\bunsubscribe\b.{0,60}\b(?:play|app|subscription)\b", re.I)
+_SUB_CANCELLED = re.compile(r"^cancel(?:l)?ed$", re.I)
+_SUB_ENDS = re.compile(r"^your subscription (?:will end|ends) on (.{4,24}?)\.?$", re.I)
+
+
+def _sub_cancelled(goal: str, labels: list) -> str:
+    """What to say when the page of one subscription shows it is cancelled; "" when it does not."""
+    plain = [_plain(l) for l in labels]
+    low = [p.lower() for p in plain]
+    if not _CANCEL_SUB_GOAL.search(goal) or "manage subscription" not in low or any(w == "cancel subscription" for w in low):
+        return ""
+    if not any(_SUB_CANCELLED.match(p) for p in plain):
+        return ""
+    ends = next((m.group(1) for m in map(_SUB_ENDS.match, plain) if m), "")
+    return "This subscription is cancelled." + (" You can use it until %s." % ends if ends else "") + " There is nothing more to do."
+
+
+# The same in the helper's own words, for any app: "The subscription is already canceled, so tap the arrow to go back."
+# What the goal asked for is so already, and the only step left is to leave: that is the end. The state must be the goal's.
+_ALREADY_SO = re.compile(r"^(?P<said>[^.!?]{3,90}?\b(?:is|are|was) already (?P<state>cancel\w*|installed|updated|up to date|deleted|removed|"
+                         r"blocked|turned on|turned off|on|off))\b[,.;]?\s+(?:so\b|and\b|to\b|tap\b|you can\b)?", re.I)
+_STATE_GOAL = (("cancel", r"cancel|unsubscribe|stop"), ("install", r"install|download|get"), ("up", r"update"), ("delete", r"delete|remove"),
+               ("remove", r"delete|remove|uninstall"), ("block", r"block"), ("turned on", r"turn on|switch on|enable"), ("turned off", r"turn off|switch off|disable"),
+               ("on", r"turn on|switch on|enable"), ("off", r"turn off|switch off|disable"))
+_GOAL_LEAD = r"^\W*(?:(?:how (?:do|can) i|how to|help me(?: to)?|i want to|please|can you)\s+)?(?:%s)\b"
+
+
+def _already_so(goal: str, say: str, label) -> str:
+    leaving = (label and _LEAVE.match(_plain(label))) or _BACK_SAY.search(say) or _LEAVE_SAY.search(say)
+    m = _ALREADY_SO.match(say.strip()) if leaving else None
+    if not m:
+        return ""
+    state = m.group("state").lower()
+    verbs = next(v for k, v in _STATE_GOAL if state.startswith(k))
+    return m.group("said").strip() + ". There is nothing more to do." if re.search(_GOAL_LEAD % verbs, goal, re.I) else ""
+
+
 def _picker_count(labels: list):
     """The number already chosen in the phone's photo picker, or None when this is not one or shows no number."""
     plain = [_plain(l) for l in labels]
@@ -2575,6 +2616,14 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
         done, label, say = True, None, _BACKED_UP_SAY if lang == "en" else _DONE_SAY.get(lang, _DONE_SAY["en"])
         data = dict(data, x=None, y=None)
         ended_by = "the backup is on"
+    if not done and _staged("already_so", x_tester == "1"):   # 1.21: what they asked for is so already
+        so = _sub_cancelled(goal, labels) or (_already_so(goal, str(data.get("say") or ""), label) if lang == "en" else "")
+        if so:
+            STATS["already_so"] += 1
+            _fired("already_so")
+            done, label, say = True, None, so if lang == "en" else _DONE_SAY.get(lang, _DONE_SAY["en"])
+            data = dict(data, x=None, y=None, look_for=None)
+            ended_by = "the screen or the AI said it is already so"
     # Back on Drive's file list after the Upload screen: the scan is saved. Seen, the guide kept saying "uploading, wait".
     if (not done and _SCAN_GOAL.search(goal) and any(_UPLOADING_SAY.search(h) for h in history) and "my drive" in low_words
             and any(w in low_words for w in ("scan document", "create new")) and "upload" not in low_words and "cancel" not in low_words):
@@ -3538,6 +3587,7 @@ STAGED = {              # rule name -> the server version that brought it
     "upload_started": "1.11",
     "no_restart": "1.12",
     "picker_title": "1.13",
+    "already_so": "1.21",          # "already cancelled, so tap the arrow to go back": what they asked for is so: done, it says so
     "picker_count": "1.20",        # the photo picker's Done is the step only once the count beside it has gone up
     "gallery_words_ring": "1.19",  # on a gallery, the words and the ring agree: never "Tap your video" with the ring on the "+"
     "picker_done_back": "1.19",    # just after Done in the photo picker, the gallery's "+" is not offered again
