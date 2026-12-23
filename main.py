@@ -651,7 +651,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.22"
+SERVER_VERSION = "1.23"
 
 
 @app.get("/health")
@@ -2080,6 +2080,32 @@ def _picked_more(st: dict, count) -> bool:
     return count > p["base"]
 
 
+# 1.23 (the owner's phone, 23 Dec, "How to upload content on YouTube"): in Android's photo picker he only scrolled, looking
+# for his video. Every scroll asked the AI again (the stronger one: "after no ring"), the card said "Looking…" each time,
+# and then the same words came back; the third time the watcher called it going round in circles (the red flash). In the
+# picker, while they are choosing, there is nothing to ask: the same words are right until the count beside Done goes up.
+def _picker_kind(goal: str) -> str:
+    return ("video" if re.search(r"\bvideos?\b", goal, re.I) or _VIDEO_APP_GOAL.search(goal)
+            else "photo" if re.search(r"\b(?:photo|picture|image)s?\b", goal, re.I) else "")
+
+
+def _picker_say(goal: str, labels: list, lang: str) -> str:
+    """How to choose in the phone's photo picker, naming the button this phone shows ("Done", "Add", "Select")."""
+    kind = _picker_kind(goal)
+    if lang != "en":
+        return _PICK.get(lang, _PICK["en"])[kind or "photo"]["many"]
+    btn = next((m.group(1).capitalize() for m in (re.match(r"(done|add|select)\b", _plain(l), re.I) for l in labels) if m), "Done")
+    return _PICK_THEN_DONE[kind].replace("Done", btn)
+
+
+def _still_picking(st: dict, labels: list, told: str, note: str) -> bool:
+    """In the phone's photo picker, told to choose, and nothing chosen yet on this visit."""
+    count = _picker_count(labels)
+    visit = st.get("pick")
+    return bool(count is not None and (not note.strip() or note.startswith("They scrolled")) and not _PICKED_DONE.match(told)
+                and _CHOOSING.search(told) and _MEDIA_WORDS.search(told) and (visit is None or count <= visit["base"]))
+
+
 async def _known_save(force: bool = False):
     if not _known_state["dirty"] or _known_state["busy"]:
         return
@@ -2294,11 +2320,15 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
             _strong_day[_today()] += 1
             tally["strong"] = True
             STATS["strong_steps"] += 1
+    picking = (not body.stuck and not image and not honest and _still_picking(loop, labels, _last_told(history), body.note)
+               and _staged("picker_count", x_tester == "1") and _staged("picker_now", x_tester == "1"))   # 1.23 (it builds on 1.20)
+    if picking:
+        breaking = False
     known = None
-    if not honest and known_on and not body.stuck and not body.note.strip() and not image and not breaking:
+    if not honest and not picking and known_on and not body.stuck and not body.note.strip() and not image and not breaking:
         known = _known_answer(kkey, labels, x_tester == "1")
     # 0.96: the moments that matter get the stronger AI, thinking first (see CAREFUL_PER_DAY)
-    careful_why = _careful_why(history, body.path, apps, loop, body.stuck, breaking) if not honest and not known else ""
+    careful_why = _careful_why(history, body.path, apps, loop, body.stuck, breaking) if not honest and not known and not picking else ""
     if careful_why and _staged("careful", x_tester == "1") and _careful_day[_today()] < CAREFUL_PER_DAY:
         _careful_day[_today()] += 1
         tally["strong"] = tally["careful"] = True
@@ -2320,6 +2350,11 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
         user += _PAGE_UNREAD_NOTE
     if honest:   # no AI this time: it already had its second chance
         text, data = "", {"label": None, "say": _NOT_SURE, "done": False, "x": None, "y": None, "look_for": None}
+    elif picking:   # 1.23: nothing to ask. Every rule below still applies (the visit's first count, the way back).
+        text, data = "", {"label": None, "say": _picker_say(goal, labels, lang), "done": False, "x": None, "y": None, "look_for": None}
+        STATS["picker_now"] += 1
+        tally["picking"] = True
+        _fired("picker_now")
     elif known:   # v0.84: people followed this answer here before: no AI, instant and free. Every rule below still applies.
         text, data = "", {"label": known[0], "say": known[1], "done": False, "x": None, "y": None, "look_for": None}
         STATS["known_used"] += 1
@@ -2557,6 +2592,7 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
                 and _staged("picker_count", x_tester == "1")):
             back = None   # 1.20: nothing was added there, so the "+" is still the way to their video
             loop["plus_used"] = False
+            tally["nothing_added"] = True   # 1.23: the same words again are right here (the watcher's "repeat")
             STATS["picker_nothing_added"] += 1
     feed = _feed_screen(labels) and _staged("feed_not_gallery", x_tester == "1")
     if feed and _CHOOSING.search(say) and _MEDIA_WORDS.search(say):
@@ -2578,13 +2614,14 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
     # 1.19: the gallery rule wrote its own sentence: the helper's spot in the picture (its x, y) was for the helper's words
     # (seen in the replay: "Tap the video you want, or tap + if it is not here." with the ring on the "+" spot)
     spot_ok = not (gal_before != (label, say) and _staged("gallery_words_ring", x_tester == "1"))
-    if (picked_more is False and not asked and not data.get("done") and _staged("picker_count", x_tester == "1")
+    their_pick = bool(picking)   # they choose, so nothing is pointed at, by design (the watcher's "no_point")
+    if picking:   # 1.23: the gallery rule above shortens it to "Tap the video you want."
+        label, say, spot_ok = None, _picker_say(goal, labels, lang), False
+    elif (picked_more is False and not asked and not data.get("done") and _staged("picker_count", x_tester == "1")
             and (_PICKED_DONE.match(say) or (label and re.match(r"(?:done|add|select)\b", label, re.I)))):   # 1.20
         STATS["picker_count"] += 1
         _fired("picker_count")
-        kind = "video" if re.search(r"\bvideos?\b", goal, re.I) or _VIDEO_APP_GOAL.search(goal) else "photo" if re.search(r"\b(?:photo|picture|image)s?\b", goal, re.I) else ""
-        label, say = None, (_PICK_THEN_DONE[kind] if lang == "en" else _PICK.get(lang, _PICK["en"])[kind or "photo"]["many"])
-        spot_ok = False
+        label, say, spot_ok, their_pick = None, _picker_say(goal, labels, lang), False, True
     found = _search_for_app(goal, labels, label, say) if lang == "en" and not data.get("done") else None
     if found and _staged("search_for_app", x_tester == "1"):
         STATS["search_for_app"] += 1
@@ -2777,7 +2814,7 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
         STATS["picture_wanted"] += 1
     chose_file = file_picker and not label and bool(_CHOOSE_FILE.search(say))   # 1.13 (#122): the person picks, by design
     watch = _watch_step(install_id, x_tester == "1", goal, labels, history, body.note, body.stuck, label, say, x, look, done,
-                        need_picture, is_gallery or chose_file, time.time() - t0, ai_empty, lang, dev, image, body.tapped, tally, ended_by)
+                        need_picture, is_gallery or chose_file or their_pick, time.time() - t0, ai_empty, lang, dev, image, body.tapped, tally, ended_by)
     ws = _sessions.get(install_id) if x_tester == "1" else None
     if breaking and ws and ws["steps"]:
         _add_problem(ws, "circles", len(ws["steps"]), note=why_round,
@@ -3612,6 +3649,7 @@ STAGED = {              # rule name -> the server version that brought it
     "upload_started": "1.11",
     "no_restart": "1.12",
     "picker_title": "1.13",
+    "picker_now": "1.23",          # in the phone's photo picker, still choosing: no AI for a scroll, "Tap the video you want, then tap Done."
     "profile_ring": "1.22",        # "Tap your profile picture" gets its ring: Google apps' account button, sent without the email
     "already_so": "1.21",          # "already cancelled, so tap the arrow to go back": what they asked for is so: done, it says so
     "picker_count": "1.20",        # the photo picker's Done is the step only once the count beside it has gone up
@@ -5114,6 +5152,8 @@ def _watch_step(install_id, tester, goal, labels, history, note, stuck, label, s
             "note": _clean_text(note, 100), "stuck": bool(stuck), "label": _clean_word(label) if label else None,
             "say": _clean_text(say, 220, ours=True), "picture": bool(image), "secs": round(secs, 1), "tapped": bool(tapped),
             "spot": x is not None}   # 1.00: the ring was put on a spot in the screen picture (#89: the report said "nothing")
+    if tally and tally.get("picking"):
+        step["picking"] = True   # 1.23: still choosing in the phone's photo picker (they scroll): the same words are right
     if ended_by:
         step["ended_by"] = ended_by   # 1.05: a rule ended the guide here; the review is told why
     if tally:
@@ -5155,7 +5195,7 @@ def _watch_step(install_id, tester, goal, labels, history, note, stuck, label, s
         back = next((t for t in reversed(said[:-1]) if _key(t["say"]) == k and {_key(w) for w in t["screen"]} == now), None)
         if said and _key(said[-1]["say"]) == k and tapped and not any(p["kind"] == "loop" and p["step"] == n for p in s["problems"]):
             _add_problem(s, "repeat", n, n0=said[-1]["n"], note=step["say"][:90])
-        elif back and said and _key(said[-1]["say"]) != k and not note.strip():
+        elif back and said and _key(said[-1]["say"]) != k and not note.strip() and not (tally or {}).get("nothing_added"):
             _add_problem(s, "repeat", n, n0=back["n"], note=step["say"][:90])
     return len(s["problems"])
 
@@ -5163,7 +5203,10 @@ def _watch_step(install_id, tester, goal, labels, history, note, stuck, label, s
 def _rechecks(last: list) -> bool:
     """The same instruction three times is right while the person scrolls or the screen fills in: each time it pointed at
     the same button, still on the changing screen, and they had not tapped it yet (#22, 4 Nov: "Tap Done" in the photo
-    picker while they scrolled their videos). Going round in circles is a tap, Help, nothing pointed at, or the same screen."""
+    picker while they scrolled their videos). Going round in circles is a tap, Help, nothing pointed at, or the same screen.
+    1.23: also while they are still choosing in the phone's photo picker, where nothing is pointed at by design."""
+    if all(t.get("picking") for t in last[1:]) and not any(t["stuck"] for t in last):
+        return True
     return (all(t["label"] and t["label"] == last[0]["label"] for t in last) and not any(t["stuck"] for t in last)
             and not any(t.get("tapped") for t in last[1:]) and all(a["screen"] != b["screen"] for a, b in zip(last, last[1:])))
 
