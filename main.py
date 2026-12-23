@@ -699,7 +699,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.25"
+SERVER_VERSION = "1.26"
 
 
 @app.get("/health")
@@ -1368,6 +1368,33 @@ def _plain_icons(say: str, label) -> str:
 
 
 _BACKED_UP_SAY = "Backup is on. Your photos are backed up."
+# 1.26 (the owner's phone, 23 Dec): Photos opened on "Backup complete" and the guide ended there, rightly, but "Backup is on"
+# read as if he had just turned it on. Nothing was tapped in Photos: it was on already. Staged: backup_already.
+_BACKUP_ALREADY_SAY = "Backup is already on, so there is nothing to do. Your photos are backed up."
+# 1.26 (#155 to #157, the owner's phone, 23 Dec): a dictionary had opened instead of Past Papers ZM. The helper saw it ("This is
+# a dictionary app, not the past papers app.") but said "Tap the arrow to go back.", which only closed the dictionary's own
+# search; then "Tap Search, then type the app's name" and "Type Pap in the search box", inside the dictionary. The way out
+# of a wrong app is the home screen, with nothing rung; and while that same app is still open, that stays the step (twice at
+# most, and never against Help: the helper may have been wrong). Staged: wrong_app.
+_WRONG_APP = re.compile(r"\b(?:not|isn[’']t) (?:in |inside |on )?(?:the|your) [^.!?“”\"]{2,40}?\bapp\b|\bwrong app\b|\bstill (?:in|inside) (?:a|an|the) [^.!?]{2,30}\bapp\b", re.I)
+_WRONG_APP_OUT = re.compile(r"\b(?:go|going|get) back\b|\bback (?:arrow|button)\b|\barrow\b|\bclose (?:it|this)\b|\bhome screen\b", re.I)
+_GO_HOME_SAY = "Press the home button, or swipe up from the bottom edge, to go to your home screen."
+
+
+def _wrong_app_say(say: str) -> str:
+    """"This is a dictionary app, not the past papers app. Tap the arrow to go back." -> its first part, and the way home; ""
+    when the words are not about being in a wrong app."""
+    parts = re.split(r"(?<=[.!?])\s+", (say or "").strip())
+    i = next((k for k, p in enumerate(parts) if _WRONG_APP.search(p)), None)
+    if i is None or not _WRONG_APP_OUT.search(say):
+        return ""
+    return parts[i].rstrip() + " " + _GO_HOME_SAY
+
+
+def _place(path: list) -> str:
+    return _key(str(path[-1])) if path else ""
+
+
 # 1.08 (#109, #110, the owner's phone, 27 Nov): Google Photos' account menu shares no words; the AI read "Backup complete" in
 # the picture ("Backup already shows complete. To check it, tap Photos settings") and the guide went round the menus to
 # check. On the Backup page ("Backup is on", its switch on) it ended with "Tap the back arrow to go back." Staged: backup_on.
@@ -2350,6 +2377,7 @@ class Next(BaseModel):
     tapped: bool = False   # developer phones: the person tapped what the last step pointed at (for the watcher only)
     followed: bool = False   # v0.84, every phone: the person tapped what the last step pointed at (known screens)
     path: list[str] = []     # v0.84: the screens of this guide so far, oldest first (app names and screen titles)
+    held: list[str] = []     # 1.26, test phones: the shapes of names the phone left out ("signed in as … account and settings")
     blind: int = 0           # v0.88: how many screens with no words have come in a row in this guide (1: the first)
 
 
@@ -2866,6 +2894,10 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
         done, label, say = True, None, _BACKED_UP_SAY if lang == "en" else _DONE_SAY.get(lang, _DONE_SAY["en"])
         data = dict(data, x=None, y=None)
         ended_by = "the backup is on"
+    if (done and say == _BACKED_UP_SAY and not _OFF_GOAL.search(goal) and not any(_PROFILE_PIC.search(h) or re.search(r"\bbackup\b|\bswitch\b", h, re.I) for h in history)
+            and len([h for h in history if h and not h.startswith("User said:")]) <= 1 and _staged("backup_already", x_tester == "1")):   # 1.26
+        _fired("backup_already")
+        say = _BACKUP_ALREADY_SAY
     if not done and _staged("already_so", x_tester == "1"):   # 1.21: what they asked for is so already
         so = _sub_cancelled(goal, labels) or (_already_so(goal, str(data.get("say") or ""), label) if lang == "en" else "")
         if so:
@@ -3002,6 +3034,17 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
         _fired("update_all_asked")
         m = _UPDATE_APP_GOAL.search(goal)
         label, say, x, y, look = None, _ONE_UPDATE_SAY % ("\u201c%s\u201d" % m.group(1).strip() if m else "the app"), None, None, None
+    if lang == "en" and not done and _place(body.path) not in ("home screen", "homescreen") and _staged("wrong_app", x_tester == "1"):   # 1.26
+        out = _wrong_app_say(say)
+        if out:
+            loop["wrong_app"], loop["wrong_said"] = _place(body.path), 0
+        elif loop.get("wrong_app") and loop["wrong_app"] == _place(body.path) and loop["wrong_said"] < 2 and not body.stuck:
+            loop["wrong_said"] += 1
+            out = "This is still the wrong app. " + _GO_HOME_SAY
+        if out and out != say:
+            STATS["wrong_app"] += 1
+            _fired("wrong_app")
+            label, say, x, y, look = None, out, None, None, None
     # 1.08 (#110): a finished guide never sends them back ("✔ Tap the back arrow to go back."): it says it is done
     if (done and lang == "en" and (_LEAVE_SAY.search(say) or _BACK_SAY.search(say) or (label and _LEAVE.match(_plain(label))))
             and _staged("done_not_back", x_tester == "1")):
@@ -3043,7 +3086,7 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
         STATS["picture_wanted"] += 1
     chose_file = file_picker and not label and bool(_CHOOSE_FILE.search(say))   # 1.13 (#122): the person picks, by design
     watch = _watch_step(install_id, x_tester == "1", goal, labels, history, body.note, body.stuck, label, say, x, look, done,
-                        need_picture, is_gallery or chose_file or their_pick, time.time() - t0, ai_empty, lang, dev, image, body.tapped, tally, ended_by)
+                        need_picture, is_gallery or chose_file or their_pick, time.time() - t0, ai_empty, lang, dev, image, body.tapped, tally, ended_by, body.held)
     ws = _sessions.get(install_id) if x_tester == "1" else None
     if breaking and ws and ws["steps"]:
         _add_problem(ws, "circles", len(ws["steps"]), note=why_round,
@@ -3878,6 +3921,8 @@ STAGED = {              # rule name -> the server version that brought it
     "upload_started": "1.11",
     "no_restart": "1.12",
     "picker_title": "1.13",
+    "wrong_app": "1.26",           # "This is a dictionary, not the past papers app": home screen, never an arrow or a search inside it
+    "backup_already": "1.26",      # backup was on before anything was tapped in Photos: "already on"
     "youtube_road": "1.25",        # uploading on YouTube: the ordinary pages have their step ready: no AI, no wait
     "no_exit_editor": "1.25",      # while making something: never "Exit editor"; Next is still loading
     "keep_work": "1.25",           # "Delete edits?" with Cancel and Continue: Cancel, never the button that throws it away
@@ -4410,6 +4455,7 @@ async def share_guide(body: ShareIn, x_app_token: str = Header(default=""), x_in
     if not steps:
         raise HTTPException(400, "This guide has a step about payments, passwords or personal numbers, so it cannot be shared. "
                                  "Remove that step and try again.")
+    steps = _where_taught(body.steps, steps)   # 1.26
     if _take(deque(), _share_day[install_id], _share_global, 10**6, 20, 5000):
         raise HTTPException(429, "You have shared many guides today. Please try again tomorrow.")
     for _ in range(8):
@@ -4817,7 +4863,12 @@ def _status_check(title: str, steps: list) -> tuple:
         a = str(st.get("a") or "")
         if a and _MONEY_PKG.search(a):
             raise HTTPException(400, "This task is in a money app, so it cannot be posted.")
-    # Where each step was taught (0.99: kept, so it is only looked for there) and whether it is an icon
+    return t, _where_taught(raw, clean)
+
+
+def _where_taught(raw: list, clean: list) -> list:
+    """Where each step was taught (0.99: kept, so it is only looked for there) and whether it is an icon. 1.26: for guides
+    shared with a link too: without it a guide looked for "Search", inside an app, on the phone's own app list."""
     by_words = {}
     for st in raw[:25]:
         if isinstance(st, dict) and st.get("m"):
@@ -4830,7 +4881,7 @@ def _status_check(title: str, steps: list) -> tuple:
             st["a"] = extra["a"]
         if extra.get("i"):
             st["i"] = True
-    return t, clean
+    return clean
 
 
 def _status_item(sid: str, d: dict, me: str) -> dict:
@@ -5363,8 +5414,22 @@ def _add_problem(s: dict, kind: str, n: int, **kw):
     STATS["watch:" + kind] += 1
 
 
+_HELD_WORDS = set("signed in as account settings google and backup complete is on off one member menu profile picture photo open manage your "
+                  "new notifications with".split())
+
+
+def _held_shape(h) -> str:
+    """The phone sends only plain words and "…"; checked again here, so nothing personal can reach a report."""
+    out = []
+    for w in str(h).lower().split()[:20]:
+        w = w if w in _HELD_WORDS else "…"
+        if not (w == "…" and out and out[-1] == "…"):
+            out.append(w)
+    return " ".join(out)
+
+
 def _watch_step(install_id, tester, goal, labels, history, note, stuck, label, say, x, look, done, need_picture, is_gallery,
-                secs, ai_empty, lang, dev, image, tapped=False, tally=None, ended_by="") -> int:
+                secs, ai_empty, lang, dev, image, tapped=False, tally=None, ended_by="", held=()) -> int:
     """Each guide step on a developer phone: kept (cleaned), checked by the rules. Returns how many problems so far,
     so the phone can flash red when the number goes up."""
     if not tester:
@@ -5395,6 +5460,9 @@ def _watch_step(install_id, tester, goal, labels, history, note, stuck, label, s
             "spot": x is not None}   # 1.00: the ring was put on a spot in the screen picture (#89: the report said "nothing")
     if tally and tally.get("picking"):
         step["picking"] = True   # 1.23: still choosing in the phone's photo picker (they scroll): the same words are right
+    held = [w for w in (_held_shape(h) for h in list(held or [])[:4]) if w]
+    if held:
+        step["left_out"] = held   # 1.26 (#154): how an app writes a name that never leaves the phone (Google Photos' profile picture)
     if ended_by:
         step["ended_by"] = ended_by   # 1.05: a rule ended the guide here; the review is told why
     if tally:
@@ -5493,6 +5561,8 @@ Return JSON: {"problems": [{"step", "kind", "title", "what", "fix"}]}.
 - For a problem the rules noticed, keep its meaning: explain why it happened on that step. Never turn it into a different problem.
 - Pictures of some steps may be attached; <pictures> lists their step numbers in order. They show what was really on the screen, with ScreenGuide's ring, card and buttons on top. Trust them over the screen words and over what ScreenGuide said: if a picture shows a button that ScreenGuide said was not there, or a screen it called black, say what was really there. A picture can only come back black if the app blocked it; then the words decide. Never write names, messages, numbers or anything personal you see in a picture.
 - A screen picture can come back black (some apps block pictures; Drive's Upload screen does). If a step's screen words show buttons, that screen was not black. Never describe a screen from a black picture (not as a camera view either): use its words.
+- "ended_by" on the last step means one of ScreenGuide's own rules saw on the screen that the goal was reached, and ended the guide there. "Backup complete" or "Backup is on" means backup is switched on, also when the person never tapped a switch: it was on already. Never report such an ending as too early.
+- Pictures are taken about 1.5 seconds after a step is shown. A quick person has often tapped by then, so a picture may already show the next screen. When a step's picture fits the next step, all is well: never report that the words did not fit the screen.
 - You may also add up to 2 improvement ideas, with kind "idea": a small, specific change that would make this guide easier for a first-time smartphone user (clearer or shorter words, pointing earlier, one step fewer). Only real ideas from these steps."""
 
 
@@ -5527,6 +5597,18 @@ def _slow_where(st: dict) -> str:
     elif calls == 1 and server > 10:
         out.append("The AI took %d seconds for its one answer: the AI itself was slow." % round(server))
     return " ".join(out)
+
+
+# 1.26 (the owner's phone, 23 Dec): "Finished before backup was turned on", for a guide that ended on "Backup complete". When
+# the screen itself said the task was done, "ended too early" from the review is a false alarm.
+_PROVED_END = re.compile(r"^(?:the screen said\b|the backup is on$|the update is downloading$)", re.I)
+_TOO_EARLY = re.compile(r"\b(?:finish\w*|end\w*|stopp?\w*|done|complete\w*)\b[^.]{0,60}\b(?:early|too soon|before)\b|\b(?:too early|too soon|premature\w*)\b", re.I)
+
+
+def _false_early(g: dict, steps: list) -> bool:
+    if str(g.get("kind", "")) in _RULE_TEXT or not steps or not _PROVED_END.search(str(steps[-1].get("ended_by") or "")):
+        return False
+    return bool(_TOO_EARLY.search(str(g.get("title", ""))) or _TOO_EARLY.search(str(g.get("what", ""))))
 
 
 async def _watch_review_cards(s: dict, pics: list = ()) -> list:
@@ -5567,6 +5649,9 @@ async def _watch_review_cards(s: dict, pics: list = ()) -> list:
         if s.get("kind") == "test" and not s["goal"] and re.search(r"(?i)\b(guidance|instruction|goal)\b", str(g.get("title", ""))) \
                 and re.search(r"(?i)\b(no|without|missing|empty|never|not)\b", str(g.get("title", "")) + " " + str(g.get("what", ""))):
             continue   # no goal means watching only: nothing was meant to be said
+        if _false_early(g, s["steps"]):   # 1.26: the screen itself said it was done
+            STATS["watch_false_early"] += 1
+            continue
         g = {k: _clean_text(str(g.get(k, "")), 300 if k != "title" else 80, ours=True) for k in ("title", "what", "fix")} | \
             {"step": int(g.get("step") or 0) if str(g.get("step", "")).isdigit() else 0, "kind": str(g.get("kind", "review"))[:20]}
         same = next((c for c in cards if c["kind"] == g["kind"] and c["step"] == g["step"] and c["kind"] in _RULE_TEXT), None)
@@ -5627,7 +5712,9 @@ def _watch_issue(s: dict, c: dict) -> tuple:
             st["label"] or ("a spot in the screen picture" if st.get("spot") else "nothing"),
             " | (answer after Help)" if st["stuck"] else "", "%s%s" % (st["secs"], _step_time(st)), " | with a screen picture" if st["picture"] else "",
             (" | **then the person pressed Help: “%s”**" % st["help_after"]) if st.get("help_after") else "")
-            + (" | ended because %s" % st["ended_by"] if st.get("ended_by") else ""))
+            + (" | ended because %s" % st["ended_by"] if st.get("ended_by") else "")
+            + (" | asked again because " + ", then ".join(st["again"]) if st.get("again") else "")   # 1.26 (#154: 3 times, and no word why)
+            + (" | names left out at the top of the screen (shape only): " + "; ".join(st["left_out"]) if st.get("left_out") else ""))   # 1.26
         lines.append("   screen: " + _short_screen(st["screen"]))
     shown = next((st for st in s["steps"] if st["n"] == c["step"]), s["steps"][-1] if s["steps"] else None)
     body = ("Noticed by the watcher on a developer's test phone; the developer tapped **Allow** to send it.\n\n"

@@ -1,6 +1,7 @@
 import os, asyncio, json
 os.environ.update(ADMIN_KEY="k")
 import main
+main.PAUSED_RULES.add("backup_already")   # 1.26 has its own test (test_v126_wrong_app.py)
 run = asyncio.run
 
 # The owner's phone, 25 Nov, his second "How do I back up my photos?": Google Photos showed "Backup complete" and the guide
