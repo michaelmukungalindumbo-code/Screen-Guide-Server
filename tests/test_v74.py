@@ -1,6 +1,8 @@
 import os, asyncio, json
 os.environ.update(ADMIN_KEY="k")
 import main
+main.PAUSED_RULES.add("youtube_road")   # 1.25 has a ready step for these pages (test_v125): off, so the rules below are what is tested
+main.PAUSED_RULES.add("no_exit_editor")   # 1.25: that step no longer happens; the watcher's own rule is tested here
 run = asyncio.run
 class Msgs:
     def __init__(self, out): self.out = list(out)

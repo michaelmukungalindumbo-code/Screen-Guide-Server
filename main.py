@@ -53,6 +53,8 @@ CAREFUL_SECONDS = 15        # more time, to think
 # 1.24 (#147, the owner's phone, 23 Dec, step 1 in YouTube): the careful AI took 27 seconds for its one answer, and nothing
 # else was asked meanwhile. A guide step that has waited this long asks the usual fast AI too; whoever answers first is used.
 SECOND_AI_AFTER = float(os.getenv("SECOND_AI_AFTER", "7"))         # the stronger AI, thinking first
+AGAIN_UNTIL = float(os.getenv("AGAIN_UNTIL", "9"))       # 1.25: no second ask for a step once this many seconds have gone
+AGAIN_SECONDS = float(os.getenv("AGAIN_SECONDS", "6"))   # ...and a second ask gets at most this many
 SECOND_AI_AFTER_FAST = float(os.getenv("SECOND_AI_AFTER_FAST", "5"))   # the fast AI (usually about 1 second)
 CAREFUL_MAX_TOKENS = 4000   # its thinking counts toward the answer's length
 _careful_day = defaultdict(int)
@@ -342,9 +344,12 @@ async def _complete(system: str, question: str, images: list[str] | None = None,
             if tally is not None and tally.get("second_ai") and kind.startswith("step"):   # 1.24
                 p2, m2 = next((x for x in live[i + 1:] if x[0] != broke), (prov, model))
                 call2 = _call_claude if p2 == "claude" else _call_gemini
+                if tally.get("answered"):   # 1.25: a second ask has little time: both AIs share all of it
+                    limit = left
                 text = await _two_ais(lambda: call(model, system, question, images, k, schema, max_tokens, t0),
                                       lambda: call2(m2, system, question, images, kind, schema, max_tokens, time.time()),
-                                      SECOND_AI_AFTER if tally.get("strong") and model == STRONG_MODEL else SECOND_AI_AFTER_FAST, limit)
+                                      min(limit * 0.4 if tally.get("answered") else limit,
+                                          SECOND_AI_AFTER if tally.get("strong") and model == STRONG_MODEL else SECOND_AI_AFTER_FAST), limit)
             else:
                 text = await asyncio.wait_for(call(model, system, question, images, k, schema, max_tokens, t0), limit)
             LAT[kind].append(time.time() - t0)
@@ -694,7 +699,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.24"
+SERVER_VERSION = "1.25"
 
 
 @app.get("/health")
@@ -739,6 +744,15 @@ async def _ai_json(system: str, prompt: str, images, kind: str, schema: dict, va
     while there is time. Returns (text, data); data may still be bad, and callers rescue what they can."""
     budget = settings.REQUEST_TIMEOUT_SECONDS + (15 if images else 0) + (CAREFUL_SECONDS if (_TALLY.get() or {}).get("careful") else 0)
     start, text, data = time.time(), "", None
+    # 1.25 (the owner's phone, 23 Dec: "Still looking at your screen" for 18 seconds): a step may ask the AI again to better
+    # its first answer (a button not on the screen, a switch already on...). Not when the person has waited long already, and
+    # never for long: every caller keeps its first answer when this one fails.
+    tl = _TALLY.get() if kind.startswith("step") else None
+    if tl is not None and tl.get("second_ai") and tl.get("answered"):
+        if start - tl["answered"] > AGAIN_UNTIL:
+            STATS["again_skipped_slow"] += 1
+            raise HTTPException(504, "That took too long. Please try again.")
+        budget = min(budget, AGAIN_SECONDS)
     tries = []
     for attempt in range(1 + JSON_RETRIES):
         left = budget - (time.time() - start)
@@ -758,6 +772,8 @@ async def _ai_json(system: str, prompt: str, images, kind: str, schema: dict, va
                 break
             raise HTTPException(503, "Sorry, the helper is busy. Please try again.")
         data = _parse_json(text)
+        if tl is not None:
+            tl.setdefault("answered", tl.get("t0", start))   # when this step was asked for
         if valid(data):
             if attempt:
                 STATS["json_fixed_by_retry"] += 1
@@ -1609,6 +1625,80 @@ def _upload_sent(goal: str, labels: list, told: str) -> bool:
                 and not any(_NOT_SENT.search(w) or re.match(r"^(?:upload|upload short|upload video|next)$", w) for w in low))
 
 
+# 1.25 (the owner's phone, 23 Dec 13:54): the upload worked, but each page waited for the AI (up to 18 seconds), and on YouTube's
+# editor, before its Next button had come up, the step was "Tap Exit editor to leave the video editor and go", then "Tap
+# Continue to leave the editor and delete your edits": back to the start, his video thrown away. An upload on YouTube goes
+# the same way every time, so its ordinary pages have their step ready, at once and with no AI. Anything else on the way (a
+# question, a warning, Help, the same step a second time) is still the AI's. English only.
+_ROAD_GOAL = re.compile(r"\b(?:upload|publish|post|put)\w*\b", re.I)
+_ROAD_NEXT = "Tap \u201cNext\u201d to go on with your video."
+_ROAD_CREATE = "Tap \u201cCreate\u201d to start your upload."
+_EDITOR_WAIT = "One moment. Your video is still loading."
+_EDITOR_WORDS = {"text", "effects", "filters", "stickers", "captions", "add sound", "timeline", "trim", "voiceover", "voice over"}
+
+
+def _youtube_road(goal: str, labels: list, history: list, note: str):
+    """(label, say) for an ordinary page of a YouTube upload, or None."""
+    if not (_ROAD_GOAL.search(goal) and re.search(r"\byou\s?tube\b", goal, re.I)) or _ABOUT_VIDEO.search(goal):
+        return None
+    if note.strip() and not note.startswith(("They scrolled", "They waited", "What we pointed at is gone")):
+        return None
+    plain = {}
+    for l in labels:
+        plain.setdefault(_plain(l).lower(), l)
+    low = set(plain)
+    told = [h for h in history if h and not h.startswith("User said:")]
+    last = told[-1] if told else ""
+    def name(k): return _plain(plain[k])
+    def again(say): return len(told) >= 2 and _key(told[-1]) == _key(say) == _key(told[-2])   # said twice, still here: the AI looks
+    if any(_NOT_SENT.search(w) for w in low) or _discards(labels):
+        return None
+    if "exit editor" in low or ("add sound" in low and len(low & _EDITOR_WORDS) >= 3):   # the editor
+        if "next" in low:
+            return None if again(_ROAD_NEXT) else (name("next"), _ROAD_NEXT)
+        if "done" in low or [_key(h) for h in told[-3:]] == [_key(_EDITOR_WAIT)] * 3:
+            return None
+        return None, _EDITOR_WAIT
+    if "close" in low and {"upload from gallery", "select more media"} & low and _gallery(labels)[0]:   # its gallery
+        if "next" in low:   # a video is chosen: on to the next page
+            return None if again(_ROAD_NEXT) else (name("next"), _ROAD_NEXT)
+        return None, "Tap the video you want."   # the picker rules below say how (the new one, or the +)
+    if "close" in low and len(low & {"video", "short", "live", "post"}) >= 2 and len(low) <= LOADING_WORDS and low <= {
+            "video", "short", "live", "post", "close", "settings", "upload from gallery", "videos", "shorts", "story"}:
+        return None if [h in _LOADING_SAY.values() for h in told[-3:]] == [True] * 3 else (None, _LOADING_SAY["video"])
+    if "upload a video" in low:   # older YouTube: a menu after Create
+        say = "Tap \u201c%s\u201d." % name("upload a video")
+        return None if _key(last) == _key(say) else (name("upload a video"), say)
+    final = next((k for k in ("upload short", "upload video") if k in low), None)
+    if final and {"visibility", "select audience", "add details", "caption your short", "create a title"} & low:   # Add details
+        say = "Tap \u201c%s\u201d to put your video on YouTube." % name(final)
+        return None if _key(last) == _key(say) else (name(final), say)
+    if {"home", "create", "you"} <= low and not any(_SENT_TOLD.search(h) for h in told) and not re.search(r"\bcreate\b", last, re.I):
+        return name("create"), _ROAD_CREATE
+    return None
+
+
+# "Delete edits? If you continue, your edits will be deleted." [Cancel] [Continue] (the same recording): the person is making
+# something, so the button that throws it away is never the step, unless throwing it away is what they asked for.
+_DISCARDS = re.compile(r"\b(?:delete|discard|lose|remove)\b[^.!?]{0,20}\b(?:edits?|changes|drafts?|posts?|videos?|recording|photos?|message|email)\s*\?|"
+                       r"\b(?:edits?|changes|drafts?|posts?|videos?|recording|work|progress)\b[^.!?]{0,30}\b(?:be (?:deleted|discarded|lost)|not be saved)\b", re.I)
+_THROW_AWAY = re.compile(r"^(?:continue|delete|discard|discard (?:post|draft|changes|edits|video)|leave|exit|yes|ok|start over|remove|don['\u2019]t save)$", re.I)
+_KEEP = ("keep editing", "continue editing", "keep", "stay", "cancel", "no", "go back", "back")
+_THROW_GOAL = re.compile(r"\b(?:delete|discard|remove|cancel|undo|start over|get rid|throw)\b", re.I)
+
+
+def _discards(labels: list) -> bool:
+    return any(_DISCARDS.search(_plain(l)) for l in labels)
+
+
+def _keep_button(goal: str, labels: list, label):
+    """The button that keeps their work, when the step pointed at the one that throws it away; else None."""
+    if not label or not _THROW_AWAY.match(_plain(label)) or not _MAKING.search(goal) or _THROW_GOAL.search(goal) or not _discards(labels):
+        return None
+    low = {_plain(l).lower(): _plain(l) for l in labels if not l.rstrip().lower().endswith("[text]")}
+    return next((low[k] for k in _KEEP if k in low), None)
+
+
 # 1.11 (#116): after "Upload Short", YouTube's page said "Uploading" and "Processing will begin shortly"; the guide went on
 # ("Tap You to check"). The upload goes on by itself. Staged: upload_started.
 # 1.12 (the owner's phone, 28 Nov): after "Tap Upload to send your video.", YouTube's channel page opened and the guide said
@@ -2383,7 +2473,7 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
                 "need_picture": False, "watch": 0, "watch_step": 0, "strong": False}
     system = NEXT_SYSTEM.format(language=LANGS[lang]) + (SHOT_NOTE if image else "")
     t0 = time.time()
-    tally = {"ai": 0, "timeouts": 0, "backup": False, "again": [], "up": t0 - STARTED}
+    tally = {"ai": 0, "timeouts": 0, "backup": False, "again": [], "up": t0 - STARTED, "t0": t0}
     _TALLY.set(tally)
     tally["second_ai"] = _staged("second_ai", x_tester == "1")   # 1.24
     # A hard moment: they pressed Help. The stronger AI answers this step (staged; at most STRONG_PER_DAY a day).
@@ -2415,13 +2505,16 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
     # 1.24: a playing video in the way of an upload: its arrow, at once
     small = (_player_small(goal, labels, _last_told(history), body.note) if lang == "en" and not body.stuck and not image and not honest and not breaking
              and not body.note.startswith("They tapped Skip") and _staged("player_small", x_tester == "1") else None)
-    if picking:
+    # 1.25: an ordinary page of a YouTube upload
+    road = (_youtube_road(goal, labels, history, body.note) if lang == "en" and not body.stuck and not image and not honest and not picking
+            and not small and _staged("youtube_road", x_tester == "1") else None)
+    if picking or road:
         breaking = False
     known = None
-    if not honest and not picking and not small and known_on and not body.stuck and not body.note.strip() and not image and not breaking:
+    if not honest and not picking and not small and not road and known_on and not body.stuck and not body.note.strip() and not image and not breaking:
         known = _known_answer(kkey, labels, x_tester == "1")
     # 0.96: the moments that matter get the stronger AI, thinking first (see CAREFUL_PER_DAY)
-    careful_why = _careful_why(history, body.path, apps, loop, body.stuck, breaking) if not honest and not known and not picking and not small else ""
+    careful_why = _careful_why(history, body.path, apps, loop, body.stuck, breaking) if not honest and not known and not picking and not small and not road else ""
     if careful_why and _staged("careful", x_tester == "1") and _careful_day[_today()] < CAREFUL_PER_DAY:
         _careful_day[_today()] += 1
         tally["strong"] = tally["careful"] = True
@@ -2452,6 +2545,10 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
         text, data = "", {"label": small, "say": _SMALLER_SAY, "done": False, "x": None, "y": None, "look_for": None}
         STATS["player_small"] += 1
         _fired("player_small")
+    elif road:   # 1.25: every rule below still applies (which video is new, ads, the end)
+        text, data = "", {"label": road[0], "say": road[1], "done": False, "x": None, "y": None, "look_for": None}
+        STATS["youtube_road"] += 1
+        _fired("youtube_road")
     elif known:   # v0.84: people followed this answer here before: no AI, instant and free. Every rule below still applies.
         text, data = "", {"label": known[0], "say": known[1], "done": False, "x": None, "y": None, "look_for": None}
         STATS["known_used"] += 1
@@ -2830,6 +2927,19 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
         if fwd:
             STATS["kept_going_forward"] += 1
             label, say = fwd, _TAP_WORD.get(lang, _TAP_WORD["en"]) % fwd
+        elif (lang == "en" and re.match(r"^exit\b", _plain(label), re.I) and not body.stuck and not done and not _THROW_GOAL.search(goal)
+              and _staged("no_exit_editor", x_tester == "1")):   # 1.25: its Next (or Done) has not come up yet
+            STATS["no_exit_editor"] += 1
+            _fired("no_exit_editor")
+            waited = [_key(h) for h in history[-3:]] == [_key(_LOADING_SAY[""])] * 3
+            label, spot_ok = None, False
+            data = dict(data, look_for=None)
+            say = "Look for \u201cNext\u201d, \u201cDone\u201d or \u201cPost\u201d on this screen, and tap it." if waited else _LOADING_SAY[""]
+    keep = _keep_button(goal, labels, label) if not done and _staged("keep_work", x_tester == "1") else None
+    if keep:   # 1.25
+        STATS["keep_work"] += 1
+        _fired("keep_work")
+        label, say = keep, ("Tap \u201c%s\u201d to keep your work." % keep) if lang == "en" else _TAP_WORD.get(lang, _TAP_WORD["en"]) % keep
     if lang == "en" and label and not _ACTION.search(say) and not (image and data.get("x") is not None):
         STATS["remark_without_ring"] += 1
         label = None   # a remark ("Good, Mobile Data is on") never gets a ring: tapping it could switch the thing off
@@ -3768,6 +3878,9 @@ STAGED = {              # rule name -> the server version that brought it
     "upload_started": "1.11",
     "no_restart": "1.12",
     "picker_title": "1.13",
+    "youtube_road": "1.25",        # uploading on YouTube: the ordinary pages have their step ready: no AI, no wait
+    "no_exit_editor": "1.25",      # while making something: never "Exit editor"; Next is still loading
+    "keep_work": "1.25",           # "Delete edits?" with Cancel and Continue: Cancel, never the button that throws it away
     "second_ai": "1.24",           # a step's AI that is slow: a second one is asked too, and the first good answer is used
     "player_small": "1.24",        # uploading, but YouTube opened on a playing video: first the arrow that makes it small, at once
     "still_loading": "1.24",       # uploading, on a page still loading (a few words): never "Close", but wait a moment
@@ -5066,6 +5179,11 @@ async def _ask_ai_fix(cid: str, rec: dict):
 # ("Upload from gallery", "Videos", "0:09"); every other word (names, messages, numbers) becomes "…". Issues go to the
 # public app repository, so nothing personal may reach them.
 AI_WATCH_PER_DAY = int(os.getenv("AI_WATCH_PER_DAY", "3"))   # guide problems sent to the AI fixer per day
+# 1.25 (the owner, 23 Dec: "I have noticed an issue, have you received any feedback"): his 3 reports of the day had gone out at
+# night, so the ones he allowed at 13:56 never arrived. The limit is there because each fix costs AI money, but a report costs
+# nothing: after the day's fixes, reports still become issues, with their own label, which does not start the AI fixer.
+WATCH_REPORTS_PER_DAY = max(AI_WATCH_PER_DAY, int(os.getenv("WATCH_REPORTS_PER_DAY", "20")))
+WATCH_LABEL = os.getenv("WATCH_LABEL", "watch-report").strip()
 _UI_WORDS = {
     # 1.05 (25 Nov): a backup guide ended on "Backup complete", which the review never saw (shown as "…")
     "backup complete", "backup is off", "backup is on", "backup", "back up", "backed up", "turn on backup", "backup settings",
@@ -5913,7 +6031,7 @@ async def watch_review(body: WatchReview = WatchReview(), x_app_token: str = Hea
         said = [t["n"] for t in s["steps"] if t["say"]]
         out["stopped"] = said[-1] if said else len(s["steps"])
     if ps:
-        out["limits"] = {"problems": AI_WATCH_PER_DAY, "changes": AI_CHANGE_PER_DAY}
+        out["limits"] = {"problems": WATCH_REPORTS_PER_DAY, "changes": AI_CHANGE_PER_DAY}
         out["saved"] = _seal(install_id, s)
         out["title"] = (("Test of %s" % s.get("app", "the app")) if s.get("kind") == "test" else "Guide") + \
             ((": " + s["goal"][:60]) if s["goal"] else "")
@@ -5956,6 +6074,15 @@ async def watch_send(body: WatchSend, x_app_token: str = Header(default=""), x_i
     except Exception as e:
         log.warning("Watcher could not read GitHub: %s", str(e)[:160])
         return {"sent": 0, "skipped": len(chosen), "error": "GitHub could not be reached. Try again later."}
+    fixes = sum(1 for i in recent if "<!-- watch-id: " in (i.get("body") or "")
+                and str(i.get("created_at", "")).startswith(time.strftime("%Y-%m-%d", time.gmtime())))   # sent to the AI fixer today
+    if WATCH_REPORTS_PER_DAY > AI_WATCH_PER_DAY:   # 1.25: and the reports that went out without the fixer
+        try:
+            more = await _github("GET", "/repos/%s/issues?labels=%s&state=all&sort=created&direction=desc&per_page=50" % (repo, WATCH_LABEL), None)
+            seen = {i.get("number") for i in recent}
+            recent = list(recent) + [i for i in more if i.get("number") not in seen]
+        except Exception as e:
+            log.warning("Watcher could not read its reports: %s", str(e)[:160])
     mine = [i for i in recent if "<!-- watch-id: " in (i.get("body") or "")]
     # "Sent before" means still open. A closed issue was fixed: if the same problem comes back, it is sent again, as a
     # problem that came back after that fix (otherwise a fix that did not hold would never be reported).
@@ -5994,14 +6121,15 @@ async def watch_send(body: WatchSend, x_app_token: str = Header(default=""), x_i
         shown = next((st for st in s["steps"] if st["n"] == c["step"]), None)
         wid = _hash("%s|%s|%s" % (c["kind"], _key(s["goal"]), _hash("|".join(sorted({_key(x) for x in (shown or {}).get("screen", [])})), 10)), 16)
         marker = "<!-- watch-id: %s -->" % wid
-        if any(marker in (i.get("body") or "") and is_open(i) for i in mine) or today >= AI_WATCH_PER_DAY:
+        if any(marker in (i.get("body") or "") and is_open(i) for i in mine) or today >= WATCH_REPORTS_PER_DAY:
             skipped += 1; STATS["watch_skipped"] += 1
             (done if any(marker in (i.get("body") or "") and is_open(i) for i in mine) else wait).append(c["id"])
             continue
         try:
             title, text = _watch_issue(s, c)
             issue = await _github("POST", "/repos/%s/issues" % repo, {"title": title, "body": text + again(marker, mine) + pics + "\n" + marker})
-            await _github("POST", "/repos/%s/issues/%d/labels" % (repo, issue["number"]), {"labels": [AI_FIX_LABEL]})
+            await _github("POST", "/repos/%s/issues/%d/labels" % (repo, issue["number"]), {"labels": [AI_FIX_LABEL if fixes < AI_WATCH_PER_DAY else WATCH_LABEL]})
+            fixes += 1
             c["sent"] = issue["number"]; sent += 1; today += 1; done.append(c["id"])
             mine.append({"body": marker})
             STATS["watch_issues"] += 1

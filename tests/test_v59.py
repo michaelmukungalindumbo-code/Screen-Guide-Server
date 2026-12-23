@@ -1,5 +1,5 @@
 import os, sys, asyncio, json, time
-os.environ.update(ADMIN_KEY="k", GITHUB_TOKEN="ghp_test", AI_WATCH_PER_DAY="3", AI_CHANGE_PER_DAY="5")
+os.environ.update(ADMIN_KEY="k", GITHUB_TOKEN="ghp_test", AI_WATCH_PER_DAY="3", WATCH_REPORTS_PER_DAY="3", AI_CHANGE_PER_DAY="5")
 import main
 run = asyncio.run
 class Msgs:
