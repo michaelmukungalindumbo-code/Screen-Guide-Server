@@ -50,6 +50,10 @@ _strong_day = defaultdict(int)
 CAREFUL_PER_DAY = int(os.getenv("CAREFUL_PER_DAY", "400"))
 CAREFUL_EFFORT = os.getenv("CAREFUL_EFFORT", "medium").strip() or "medium"   # how hard it thinks (Sonnet 5.5: low to max)
 CAREFUL_SECONDS = 15        # more time, to think
+# 1.24 (#147, the owner's phone, 23 Dec, step 1 in YouTube): the careful AI took 27 seconds for its one answer, and nothing
+# else was asked meanwhile. A guide step that has waited this long asks the usual fast AI too; whoever answers first is used.
+SECOND_AI_AFTER = float(os.getenv("SECOND_AI_AFTER", "7"))         # the stronger AI, thinking first
+SECOND_AI_AFTER_FAST = float(os.getenv("SECOND_AI_AFTER_FAST", "5"))   # the fast AI (usually about 1 second)
 CAREFUL_MAX_TOKENS = 4000   # its thinking counts toward the answer's length
 _careful_day = defaultdict(int)
 # 0.96: the long instructions (the same on every call) are kept by the AI service for 5 minutes and read back at a small
@@ -276,6 +280,38 @@ async def _call_gemini(model, system, question, images, kind, schema, max_tokens
     return resp.text or ""
 
 
+async def _two_ais(first, second, after: float, limit: float):
+    """The first AI's answer; if it takes longer than `after`, a second AI is asked too, and the first good answer wins."""
+    tasks, errors, start = [asyncio.ensure_future(first())], [], time.time()
+    try:
+        done, _ = await asyncio.wait(tasks, timeout=min(after, limit))
+        if done:
+            return tasks[0].result()
+        STATS["second_ai_asked"] += 1
+        tally = _TALLY.get()
+        if tally is not None:
+            tally["ai"] += 1
+            tally["again"].append("the first AI was slow, so a second one was asked too")
+        tasks.append(asyncio.ensure_future(second()))
+        waiting = set(tasks)
+        while waiting:
+            done, waiting = await asyncio.wait(waiting, timeout=max(0.0, limit - (time.time() - start)), return_when=asyncio.FIRST_COMPLETED)
+            if not done:
+                raise asyncio.TimeoutError()
+            for t in done:
+                if t.exception() is None and str(t.result()).strip():
+                    if t is not tasks[0]:
+                        STATS["second_ai_first"] += 1
+                    return t.result()
+                if t.exception() is not None:
+                    errors.append(t.exception())
+        raise errors[0] if errors else asyncio.TimeoutError()
+    finally:
+        for t in tasks:
+            if not t.done():
+                t.cancel()
+
+
 async def _complete(system: str, question: str, images: list[str] | None = None, kind: str = "ask",
                     schema: dict | None = None, budget: float | None = None, max_tokens: int | None = None) -> str:
     """Ask the main AI; if it is down, slow or refuses, ask the backups, all within one time budget."""
@@ -303,7 +339,14 @@ async def _complete(system: str, question: str, images: list[str] | None = None,
         try:
             call = _call_claude if prov == "claude" else _call_gemini
             k = kind + ("+strong" if (prov, model) == ("claude", STRONG_MODEL) and tally and tally.get("strong") else "")
-            text = await asyncio.wait_for(call(model, system, question, images, k, schema, max_tokens, t0), limit)
+            if tally is not None and tally.get("second_ai") and kind.startswith("step"):   # 1.24
+                p2, m2 = next((x for x in live[i + 1:] if x[0] != broke), (prov, model))
+                call2 = _call_claude if p2 == "claude" else _call_gemini
+                text = await _two_ais(lambda: call(model, system, question, images, k, schema, max_tokens, t0),
+                                      lambda: call2(m2, system, question, images, kind, schema, max_tokens, time.time()),
+                                      SECOND_AI_AFTER if tally.get("strong") and model == STRONG_MODEL else SECOND_AI_AFTER_FAST, limit)
+            else:
+                text = await asyncio.wait_for(call(model, system, question, images, k, schema, max_tokens, t0), limit)
             LAT[kind].append(time.time() - t0)
             if i:
                 STATS["backup_used_" + model] += 1
@@ -651,7 +694,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.23"
+SERVER_VERSION = "1.24"
 
 
 @app.get("/health")
@@ -1520,6 +1563,52 @@ def _player_screen(labels: list) -> bool:
                 and not any(w in low for w in _GALLERY_WORDS) and any(_PLAYER_WORD.match(p) or _PLAY_POS.match(p) for p in plain))
 
 
+# 1.24 (#147, the owner's phone, 23 Dec): "Upload a video", and YouTube opened on the video he had watched before, full page.
+# After 28 seconds: "Tap the plus button at the bottom of the screen, or open the Create menu.", with nothing to point at:
+# that page has no plus. To make something in YouTube, the video is made small first (its arrow, named "Minimize"), then the
+# bottom bar with Create shows. That needs no AI. Not when the goal is about that video (comment, like, save, share it).
+_MAKE_IN_APP = re.compile(r"\b(?:upload|publish|create|post|record|go live|live ?stream)\w*\b", re.I)
+_ABOUT_VIDEO = re.compile(r"\b(?:comment|repl(?:y|ies)|like|dislike|this video|playlist|clip|remix|download|caption|subtitle|screen ?shot|watch later)\w*\b", re.I)
+_SMALLER_SAY = "Tap the down arrow to make the video small."
+
+
+def _player_small(goal: str, labels: list, told: str, note: str = ""):
+    """The player's "Minimize" button, when it is in the way of making something; else None."""
+    if not _MAKE_IN_APP.search(goal) or _ABOUT_VIDEO.search(goal) or not _player_screen(labels):
+        return None
+    if _key(told) == _key(_SMALLER_SAY) and not note.startswith("They scrolled"):   # it did not help: the AI looks
+        return None
+    if any(re.match(r"^(?:create|upload from gallery)$", _plain(l), re.I) for l in labels):
+        return None   # the bottom bar is here already
+    return next((_plain(l) for l in labels if re.match(r"^minimi[sz]e$", _plain(l), re.I) and l.rstrip().lower().endswith("[tap]")), None)
+
+
+# 1.24 (#148, the same guide): after "Tap Create" the gallery was still opening, with 5 words on it (Video, Short, Live, Close,
+# Settings), and the step said "Tap Close to close this menu and go back to the plus button.": backwards. On a page with
+# only a few words, right after a step forward, closing it is never the next step: it is still loading.
+_LOADING_SAY = {"video": "One moment. Your videos are still loading.", "": "One moment. This page is still loading."}
+LOADING_WORDS = 8
+
+
+def _still_loading(goal: str, labels: list, label, told: str) -> bool:
+    return bool(label and _EXITISH.match(_plain(label)) and _MAKING.search(goal) and 0 < len(labels) <= LOADING_WORDS and _ACTION.search(told)
+                and not any(_EXITISH.match(m) for m in re.findall(r"[\"\u201c]([^\"\u201d]+)[\"\u201d]", told)))
+
+
+# 1.24 (#147, the same guide): after Upload Short, YouTube showed his channel; "Tap You to check that your video is there."
+# with "Uploading 0%" already on the screen, then "Done! It worked." The upload is what they asked for: it is on its way, and
+# it needs the internet a little longer.
+_UPLOADING_NOW = "Your video is uploading. Keep your internet on until it is finished."
+_SENT_TOLD = re.compile(r"\btap\b[^.!?]{0,60}?[\"\u201c](?:upload|upload short|upload video)[\"\u201d]", re.I)
+_NOT_SENT = re.compile(r"\b(?:waiting|failed|paused|error|try again|retry|no internet|offline|discard|save draft|saved as draft)\b", re.I)
+
+
+def _upload_sent(goal: str, labels: list, told: str) -> bool:
+    low = {_plain(l).lower() for l in labels}
+    return bool(re.search(r"\bupload", goal, re.I) and _SENT_TOLD.search(told) and {"home", "create", "you"} <= low
+                and not any(_NOT_SENT.search(w) or re.match(r"^(?:upload|upload short|upload video|next)$", w) for w in low))
+
+
 # 1.11 (#116): after "Upload Short", YouTube's page said "Uploading" and "Processing will begin shortly"; the guide went on
 # ("Tap You to check"). The upload goes on by itself. Staged: upload_started.
 # 1.12 (the owner's phone, 28 Nov): after "Tap Upload to send your video.", YouTube's channel page opened and the guide said
@@ -2296,6 +2385,7 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
     t0 = time.time()
     tally = {"ai": 0, "timeouts": 0, "backup": False, "again": [], "up": t0 - STARTED}
     _TALLY.set(tally)
+    tally["second_ai"] = _staged("second_ai", x_tester == "1")   # 1.24
     # A hard moment: they pressed Help. The stronger AI answers this step (staged; at most STRONG_PER_DAY a day).
     if body.stuck and _staged("strong_on_help", x_tester == "1") and _strong_day[_today()] < STRONG_PER_DAY:
         _strong_day[_today()] += 1
@@ -2322,13 +2412,16 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
             STATS["strong_steps"] += 1
     picking = (not body.stuck and not image and not honest and _still_picking(loop, labels, _last_told(history), body.note)
                and _staged("picker_count", x_tester == "1") and _staged("picker_now", x_tester == "1"))   # 1.23 (it builds on 1.20)
+    # 1.24: a playing video in the way of an upload: its arrow, at once
+    small = (_player_small(goal, labels, _last_told(history), body.note) if lang == "en" and not body.stuck and not image and not honest and not breaking
+             and not body.note.startswith("They tapped Skip") and _staged("player_small", x_tester == "1") else None)
     if picking:
         breaking = False
     known = None
-    if not honest and not picking and known_on and not body.stuck and not body.note.strip() and not image and not breaking:
+    if not honest and not picking and not small and known_on and not body.stuck and not body.note.strip() and not image and not breaking:
         known = _known_answer(kkey, labels, x_tester == "1")
     # 0.96: the moments that matter get the stronger AI, thinking first (see CAREFUL_PER_DAY)
-    careful_why = _careful_why(history, body.path, apps, loop, body.stuck, breaking) if not honest and not known and not picking else ""
+    careful_why = _careful_why(history, body.path, apps, loop, body.stuck, breaking) if not honest and not known and not picking and not small else ""
     if careful_why and _staged("careful", x_tester == "1") and _careful_day[_today()] < CAREFUL_PER_DAY:
         _careful_day[_today()] += 1
         tally["strong"] = tally["careful"] = True
@@ -2355,6 +2448,10 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
         STATS["picker_now"] += 1
         tally["picking"] = True
         _fired("picker_now")
+    elif small:   # 1.24
+        text, data = "", {"label": small, "say": _SMALLER_SAY, "done": False, "x": None, "y": None, "look_for": None}
+        STATS["player_small"] += 1
+        _fired("player_small")
     elif known:   # v0.84: people followed this answer here before: no AI, instant and free. Every rule below still applies.
         text, data = "", {"label": known[0], "say": known[1], "done": False, "x": None, "y": None, "look_for": None}
         STATS["known_used"] += 1
@@ -2704,6 +2801,23 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
             _fired("picker_title")
             has_search = any(_plain(l).lower() == "search" for l in labels)
             label, say = None, (_PICKER_TITLE_SAY if lang == "en" and has_search else _PICK_FILE.get(lang, _PICK_FILE["en"]))
+    if (not done and not body.stuck and (not body.note.strip() or body.note.startswith("They waited")) and lang == "en"
+            and _still_loading(goal, labels, label, _last_told(history)) and _staged("still_loading", x_tester == "1")
+            and not any(_FORWARD.match(_plain(l)) for l in labels)):   # 1.24
+        STATS["still_loading"] += 1
+        _fired("still_loading")
+        label, spot_ok = None, False
+        data = dict(data, look_for=None)
+        say = _LOADING_SAY["video" if re.search(r"\bvideos?\b", goal, re.I) or _VIDEO_APP_GOAL.search(goal) else ""]
+    if (not done and not body.stuck and _upload_sent(goal, labels, _last_told(history)) and _staged("upload_sent", x_tester == "1")):   # 1.24
+        STATS["upload_sent"] += 1
+        _fired("upload_sent")
+        done, label, say = True, None, _UPLOADING_NOW if lang == "en" else _DONE_SAY.get(lang, _DONE_SAY["en"])
+        ended_by = "after the upload button, YouTube's own pages came back"
+    elif (done and lang == "en" and say == _DONE_SAY["en"] and re.search(r"\bupload", goal, re.I)
+          and any(_UPLOADING_SAY.search(w) and not _NOT_SENT.search(w) for w in low_words) and _staged("upload_sent", x_tester == "1")):
+        _fired("upload_sent")
+        say = _UPLOADING_NOW   # it finishes with the upload under way: said, so they keep the internet on
     if label and _EXITISH.match(label) and _MAKING.search(goal):
         fwd = next((_plain(l) for l in labels if _FORWARD.match(_plain(l)) and not l.rstrip().lower().endswith("[text]")), None)
         # 4 Nov, YouTube's Shorts editor: Next is plain words inside a tappable box ([text]), so "Tap Exit editor" stayed
@@ -2761,6 +2875,10 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
             STATS["profile_ring"] += 1
             _fired("profile_ring")
             (label, say), x, y, look = ringed, None, None, None
+    if (lang == "en" and label and not done and re.match(r"^minimi[sz]e$", _plain(label), re.I) and _player_screen(labels)
+            and _staged("player_small", x_tester == "1")):   # 1.24: no word "Minimize" shows on the screen, only an arrow
+        _fired("player_small")
+        say = _SMALLER_SAY
     if lang == "en" and label and _staged("plain_icons", x_tester == "1"):   # 1.04: "Tap the back arrow."
         plainer = _plain_icons(say, label)
         if plainer != say:
@@ -3649,6 +3767,10 @@ STAGED = {              # rule name -> the server version that brought it
     "upload_started": "1.11",
     "no_restart": "1.12",
     "picker_title": "1.13",
+    "second_ai": "1.24",           # a step's AI that is slow: a second one is asked too, and the first good answer is used
+    "player_small": "1.24",        # uploading, but YouTube opened on a playing video: first the arrow that makes it small, at once
+    "still_loading": "1.24",       # uploading, on a page still loading (a few words): never "Close", but wait a moment
+    "upload_sent": "1.24",         # after the Upload button, on YouTube's own pages again: done, it is uploading
     "picker_now": "1.23",          # in the phone's photo picker, still choosing: no AI for a scroll, "Tap the video you want, then tap Done."
     "profile_ring": "1.22",        # "Tap your profile picture" gets its ring: Google apps' account button, sent without the email
     "already_so": "1.21",          # "already cancelled, so tap the arrow to go back": what they asked for is so: done, it says so
