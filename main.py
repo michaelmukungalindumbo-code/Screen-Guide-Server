@@ -699,7 +699,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.27"
+SERVER_VERSION = "1.28"
 
 
 @app.get("/health")
@@ -1458,6 +1458,43 @@ _GESTURE_FIRST = re.compile(r"^\W*(swipe|scroll|pull)\b", re.I)   # the instruct
 _POINT_ACTION = re.compile(r"\b(tap|press|choose|select|type|open|turn|pick|slide|dinani|kandeni|sankhani|lembani)\b", re.I)
 # "Tap the video you want": the person chooses; ScreenGuide never points at one of their own items for them
 _YOUR_CHOICE = re.compile(r"\b(you want|you need|of your choice|your own)\b", re.I)
+# 1.28 (the owner's phone, 23 Dec, Google's list of jobs): "Look at the results below and tap the company's official website that
+# you want." with the ring on the search box. When the first thing they are told to tap is one THEY choose, only that thing could
+# have the ring, and nobody knows which it is: no ring, unless the words name the button. English only. Staged: choice_no_ring.
+_FIRST_TAP = re.compile(r"\b(?:tap|press|choose|pick|select|open)\b\s*(.*)", re.I | re.S)
+_ONE_THEY_WANT = re.compile(r"^(?:on\s+)?(?:the|a|an|any|one|your)\b(?:(?!\bto\b)[^.,;:“\"]){0,70}?\b(?:you\s+(?:want|need|like|prefer)|if you see it)\b", re.I)
+
+
+def _their_choice(say: str) -> bool:
+    """Do these words leave it to the person which one to tap?"""
+    m = _FIRST_TAP.search(say or "")
+    return bool(m and _ONE_THEY_WANT.match(m.group(1)))
+
+
+# 1.28 (the same recording): Google's list of jobs has jobs, each "via" the site it is on, and no company websites. The guide asked
+# for a website that was not there, in other words after every scroll. The step for that list is ready: no AI, no wait.
+_JOB_GOAL = re.compile(r"\b(?:jobs?|careers?|vacanc(?:y|ies)|employment|work)\b", re.I)
+_JOB_FIND = re.compile(r"\b(?:apply|applying|find|search|look|looking|get|browse|see)\b", re.I)
+_JOB_VIA = re.compile(r"\bvia\s+[A-Z]")
+_JOB_OPEN = re.compile(r"^(?:apply\b|job (?:description|highlights)|full description|report this listing)", re.I)   # one job is open
+_JOB_SAY = "Tap the job you want. Scroll down to see more jobs."
+
+
+def _job_list(goal: str, labels: list, history: list, note: str) -> bool:
+    """Google's own list of jobs, for someone who looks for work, with no job open yet."""
+    if not (_JOB_GOAL.search(goal) and _JOB_FIND.search(goal)) or any(_TYPING.search(l) for l in labels):
+        return False
+    if note.strip() and not note.startswith(("They scrolled", "They waited", "What we pointed at is gone")):
+        return False
+    if _last_told(history) == _JOB_SAY and not note.startswith("They scrolled"):
+        return False   # said already, and something else than a scroll happened: the AI looks
+    plain = [_plain(l) for l in labels]
+    if any(_JOB_OPEN.match(p) for p in plain):
+        return False
+    low = {p.lower() for p in plain}
+    return {"job postings", "saved jobs"} <= low or sum(1 for p in plain if _JOB_VIA.search(p)) >= 3
+
+
 # 1.00: a button named in quotes on a screen that shares no words (Google's scanner, a camera), which nothing can check
 _QUOTED = re.compile(r"[“\"]([^”\"\n]{1,40})[”\"]")
 _UNSEEN_ASK = "ScreenGuide cannot read any words on this screen, so it cannot check “%s”."
@@ -2058,7 +2095,9 @@ _KEEP_TYPING_SAY = "Keep typing. Then tap the line that fits in the list."
 # sent away from the page.
 _BROWSER_BAR = re.compile(r"^(open the home page|home|new tab|switch or close tabs|tab switcher|\d+ (open )?tabs?\b.*|"
                           r"customi[sz]e and control google chrome|more options|refresh|reload( this page)?|stop loading|"
-                          r"bookmark this (page|tab)|share|close tab|back|forward)$", re.I)
+                          r"bookmark this (page|tab)|share|close tab|back|forward|"
+                          # 1.28: the small button beside the address. Asked while a page was still loading, the step was "Tap New tab".
+                          r"(view )?site information|(your )?connection (to this site )?is (not )?(secure|private)\b.*)$", re.I)
 _URLISH = re.compile(r"^(https?://)?([\w-]+\.)+[a-z]{2,}(/\S*)?$", re.I)
 _LEAVE_PAGE = re.compile(r"^(open the home page|home|new tab|switch or close tabs|tab switcher|\d+ (open )?tabs?\b.*|close tab|back)$", re.I)
 _PAGE_WAIT_SAY = "Wait a moment for the page to show. I will carry on when it does."
@@ -2563,13 +2602,16 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
     # 1.25: an ordinary page of a YouTube upload
     road = (_youtube_road(goal, labels, history, body.note) if lang == "en" and not body.stuck and not image and not honest and not picking
             and not small and _staged("youtube_road", x_tester == "1") else None)
+    # 1.28: Google's list of jobs
+    jobs = (lang == "en" and not body.stuck and not image and not honest and not breaking and not picking and not small and not road
+            and _job_list(goal, labels, history, body.note) and _staged("job_list", x_tester == "1"))
     if picking or road:
         breaking = False
     known = None
-    if not honest and not picking and not small and not road and known_on and not body.stuck and not body.note.strip() and not image and not breaking:
+    if not honest and not picking and not small and not road and not jobs and known_on and not body.stuck and not body.note.strip() and not image and not breaking:
         known = _known_answer(kkey, labels, x_tester == "1")
     # 0.96: the moments that matter get the stronger AI, thinking first (see CAREFUL_PER_DAY)
-    careful_why = _careful_why(history, body.path, apps, loop, body.stuck, breaking) if not honest and not known and not picking and not small and not road else ""
+    careful_why = _careful_why(history, body.path, apps, loop, body.stuck, breaking) if not honest and not known and not picking and not small and not road and not jobs else ""
     if careful_why and _staged("careful", x_tester == "1") and _careful_day[_today()] < CAREFUL_PER_DAY:
         _careful_day[_today()] += 1
         tally["strong"] = tally["careful"] = True
@@ -2604,6 +2646,10 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
         text, data = "", {"label": road[0], "say": road[1], "done": False, "x": None, "y": None, "look_for": None}
         STATS["youtube_road"] += 1
         _fired("youtube_road")
+    elif jobs:   # 1.28
+        text, data = "", {"label": None, "say": _JOB_SAY, "done": False, "x": None, "y": None, "look_for": None}
+        STATS["job_list"] += 1
+        _fired("job_list")
     elif known:   # v0.84: people followed this answer here before: no AI, instant and free. Every rule below still applies.
         text, data = "", {"label": known[0], "say": known[1], "done": False, "x": None, "y": None, "look_for": None}
         STATS["known_used"] += 1
@@ -3005,6 +3051,14 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
     if lang == "en" and not label and not done and _CHECK_GOAL.search(goal) and not _ACTION.search(say) and not data.get("look_for"):
         STATS["check_answered"] += 1
         done = True    # "check" goals end when the screen shows the answer
+    if lang == "en" and not done and _their_choice(say):   # 1.28
+        their_pick = True   # nothing to point at, by design (the watcher's "no_point")
+        tally["picking"] = tally.get("picking") or body.note.startswith("They scrolled")   # the same words are right while they scroll
+        if label and _key(label) not in _key(say) and _staged("choice_no_ring", x_tester == "1"):
+            STATS["choice_no_ring"] += 1
+            _fired("choice_no_ring")
+            label = None
+            data = dict(data, look_for=None)
     is_gallery = _gallery(labels)[0]
     look = None
     if not label and data.get("look_for") and not (image and data.get("x") is not None):
@@ -3958,6 +4012,8 @@ STAGED = {              # rule name -> the server version that brought it
     "no_restart": "1.12",
     "picker_title": "1.13",
     "scroll_to_result": "1.27",    # a search result further down Google's page: "Scroll down to find it", rung when it shows
+    "choice_no_ring": "1.28",      # "tap the one you want": no ring on something else (it was on the search box)
+    "job_list": "1.28",            # Google's list of jobs has its step ready: "Tap the job you want.", also while they scroll
     "wrong_app": "1.26",           # "This is a dictionary, not the past papers app": home screen, never an arrow or a search inside it
     "backup_already": "1.26",      # backup was on before anything was tapped in Photos: "already on"
     "youtube_road": "1.25",        # uploading on YouTube: the ordinary pages have their step ready: no AI, no wait
