@@ -45,6 +45,7 @@ def step(outs, labels, tester="1", install="v117", told=("Tap “YouTube”.",))
 assert main._player_screen(PLAYER) and not main._feed_screen(PLAYER)    # what #115's check missed
 assert not main._player_screen(PICKER)
 
+main.PAUSED_RULES.add("player_small")   # 1.24 answers here before the helper (test_v124): off, so 1.17's own rule is what is tested
 # 1. The replay: the helper's own step on the player stands
 for i, (label, say) in enumerate([("Close", "Tap “Close” to close the playlist."), (None, "Close the video first, then tap the + at the bottom."),
                                   ("Minimize", "Tap “Minimize” to make the video small.")]):
