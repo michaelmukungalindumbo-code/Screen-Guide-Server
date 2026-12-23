@@ -1,6 +1,7 @@
 import os, asyncio, json
 os.environ.update(ADMIN_KEY="k")
 import main
+main.PAUSED_RULES.add("youtube_road")   # 1.25 has a ready step for these pages (test_v125): off, so the rules below are what is tested
 run = asyncio.run
 class Msgs:
     def __init__(self, out): self.out = list(out); self.calls = []

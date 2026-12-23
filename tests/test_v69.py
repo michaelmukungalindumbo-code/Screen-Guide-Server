@@ -1,6 +1,7 @@
 import os, asyncio, json, time as _time
 os.environ.update(ADMIN_KEY="k")
 import main
+main.PAUSED_RULES.add("youtube_road")   # 1.25 has a ready step for these pages (test_v125): off, so the rules below are what is tested
 # 0.96: these checks are for the fast AI at these moments; with "careful" on, test_v96_careful checks the stronger one
 main._launch["paused"]["careful"] = "Paused in this test"
 run = asyncio.run

@@ -1,6 +1,7 @@
 import os, asyncio, json, time
 os.environ.update(ADMIN_KEY="k")
 import main
+main.PAUSED_RULES.add("youtube_road")   # 1.25 has a ready step for these pages (test_v125): off, so the rules below are what is tested
 run = asyncio.run
 
 # The owner's phone, 23 Dec (v0.153, server 1.21), "How to upload content on YouTube". In Android's photo picker he only

@@ -1,6 +1,7 @@
 import os, asyncio, json, time
 os.environ.update(ADMIN_KEY="k")
 import main
+main.PAUSED_RULES.add("youtube_road")   # 1.25 has a ready step for these pages (test_v125): off, so the rules below are what is tested
 run = asyncio.run
 
 # The owner's phone, 14 Dec, "How do I upload content on YouTube" (v0.150, server 1.17). All went well up to the end:
