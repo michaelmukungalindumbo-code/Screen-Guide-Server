@@ -699,7 +699,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.26"
+SERVER_VERSION = "1.27"
 
 
 @app.get("/health")
@@ -1188,11 +1188,38 @@ def _key(s: str) -> str:
 # covers the screen, from its own words. A "Sponsored" post in a feed does not cover it. The app has the same rules (AdScreen).
 _AD_SKIP = re.compile(r"^(skip ads?|skip ads? in \d+.*|skip in \d+.*|close ad|close advertisement|close the ad)$", re.I)
 _AD_COVER = re.compile(r"^(visit advertiser|ad\s*[\u00b7\u2022\u2027:]\s*\d.*|ad\s+\d+\s+of\s+\d+.*|.*will play after (the )?ads?|"
-                       r"your video will (play|begin) after (the )?ads?|advertisement|why this ad\??|adchoices|ad choices)$", re.I)
+                       r"your video will (play|begin) after (the )?ads?)$", re.I)
+# 1.27 (the owner's phone, 23 Dec, Google's results for "job search zambia"): "This is an ad. Wait a few seconds for Skip ad" again
+# and again. These small names sit beside an ad inside a page (each sponsored result has a "Why this ad?" button). They mean
+# an ad that covers the screen only when there is hardly anything else on it. Not staged: it takes a wrong answer away.
+_AD_INSIDE = re.compile(r"^(advertisement|why this ad\??|adchoices|ad choices)$", re.I)
+_AD_ALONE = 6   # as many other words as a full-screen ad has (its name, a line, Install, Close...)
 
 
 def _ad_covers(labels: list[str]) -> bool:
-    return any(_AD_SKIP.match(_plain(l)) or _AD_COVER.match(_plain(l)) for l in labels)
+    words = [_plain(l) for l in labels]
+    if any(_AD_SKIP.match(w) or _AD_COVER.match(w) for w in words):
+        return True
+    return any(_AD_INSIDE.match(w) for w in words) and len({_key(w) for w in words if len(_key(w)) >= 3 and not _AD_INSIDE.match(w)}) <= _AD_ALONE
+
+
+# 1.27 (the same recording): "Tap "Job Search Zambia: Jobs in Zambia" to open a real job site.", with no ring: that result was
+# further down Google's page. A result has a long name, and the page is known by its tabs. The phone says to scroll down and
+# rings it when it shows. English only. Staged: scroll_to_result.
+_RESULT_TABS = {"all", "aimode", "images", "news", "videos", "shopping", "maps", "forums", "web", "books", "jobs", "shortvideos", "flights"}
+_RESULT_TAP = re.compile(r"\b(?:tap|open|choose|select|press)\s+(?:on\s+)?(?:the\s+)?(?:result\s+)?[“\"]([^”\"\n]{12,60})[”\"]", re.I)
+
+
+def _result_below(say: str, labels: list) -> str:
+    """The search result the words ask to tap, when it is not on this part of Google's page; else ""."""
+    keys = [_key(l) for l in labels]
+    if len(_RESULT_TABS & set(keys)) < 3:
+        return ""
+    m = _RESULT_TAP.search(say or "")
+    k = _key(m.group(1)) if m else ""
+    # here: the whole name, or a title cut short ("Job Search Zambia: Jobs…"); not their own search words in the box above
+    here = any(k in w or (len(w) >= 8 and k.startswith(w) and _plain(l).endswith(("…", "..."))) for w, l in zip(keys, labels))
+    return m.group(1).strip() if k and not here else ""
 
 
 def _ad_skip(labels: list[str]):
@@ -3034,6 +3061,15 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
         _fired("update_all_asked")
         m = _UPDATE_APP_GOAL.search(goal)
         label, say, x, y, look = None, _ONE_UPDATE_SAY % ("\u201c%s\u201d" % m.group(1).strip() if m else "the app"), None, None, None
+    if lang == "en" and not done and x is None and not look and _staged("scroll_to_result", x_tester == "1"):   # 1.27
+        named_say = str(data.get("say") or "")   # as the helper said it: a rule may have taken the search box for that result
+        below = _result_below(named_say, labels)
+        if below and (not label or (_key(label) != _key(below) and _key(label) in _key(below))):
+            label = None
+            STATS["scroll_to_result"] += 1
+            _fired("scroll_to_result")
+            look, still_missing = below, ""
+            say = "Scroll down to find \u201c%s\u201d, then tap it." % below
     if lang == "en" and not done and _place(body.path) not in ("home screen", "homescreen") and _staged("wrong_app", x_tester == "1"):   # 1.26
         out = _wrong_app_say(say)
         if out:
@@ -3921,6 +3957,7 @@ STAGED = {              # rule name -> the server version that brought it
     "upload_started": "1.11",
     "no_restart": "1.12",
     "picker_title": "1.13",
+    "scroll_to_result": "1.27",    # a search result further down Google's page: "Scroll down to find it", rung when it shows
     "wrong_app": "1.26",           # "This is a dictionary, not the past papers app": home screen, never an arrow or a search inside it
     "backup_already": "1.26",      # backup was on before anything was tapped in Photos: "already on"
     "youtube_road": "1.25",        # uploading on YouTube: the ordinary pages have their step ready: no AI, no wait
