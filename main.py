@@ -2802,7 +2802,8 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
             has_search = any(_plain(l).lower() == "search" for l in labels)
             label, say = None, (_PICKER_TITLE_SAY if lang == "en" and has_search else _PICK_FILE.get(lang, _PICK_FILE["en"]))
     if (not done and not body.stuck and (not body.note.strip() or body.note.startswith("They waited")) and lang == "en"
-            and _still_loading(goal, labels, label, _last_told(history)) and _staged("still_loading", x_tester == "1")
+            and _still_loading(goal, labels, label, _last_told([h for h in history if h not in _LOADING_SAY.values()]))
+            and _staged("still_loading", x_tester == "1")
             and not any(_FORWARD.match(_plain(l)) for l in labels)):   # 1.24
         STATS["still_loading"] += 1
         _fired("still_loading")

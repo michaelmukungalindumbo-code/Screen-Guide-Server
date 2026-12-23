@@ -71,6 +71,8 @@ CLOSE = ("Tap “Close” to close this menu and go back to the plus button.", "
 r = step("b", CLOSE, OPENING, ["Tap “YouTube”.", "Tap “Create” to start your upload."])
 assert r["label"] is None and r["say"] == "One moment. Your videos are still loading." and not r["done"], r
 assert problems("b") == [], problems("b")   # no red flash
+r = step("b", CLOSE, OPENING, ["Tap “YouTube”.", "Tap “Create” to start your upload.", r["say"]], note="They waited. Look at the screen again.")
+assert r["label"] is None and r["say"] == "One moment. Your videos are still loading.", r   # the phone looks again after 4 seconds
 r = step("b", ("Tap your video.",), GALLERY, ["Tap “Create” to start your upload.", r["say"]])
 assert r["say"] == "Tap the video you want, or tap + if it is not here.", r
 # they want to get out, asked for help, or the page is full: Close can be right
