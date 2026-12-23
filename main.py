@@ -651,7 +651,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.21"
+SERVER_VERSION = "1.22"
 
 
 @app.get("/health")
@@ -1279,6 +1279,25 @@ _BACKED_UP = re.compile(r"^backup complete\b|\b[\d,.]+\s*(?:photos?|videos?|item
 # words for a first-time user. The ring stays on the button. English only. Staged: "plain_icons".
 _ICON_WORDS = {"navigate up": "the back arrow", "more options": "the three dots", "open navigation drawer": "the three lines",
                "show navigation drawer": "the three lines"}
+
+
+# 1.22 (#108; the owner's phone, 23 Dec): Google's apps name the profile picture with the person's email, so the phone left
+# it out and "Tap your profile picture" had no ring. App 0.155 sends it as "Account and settings" (never the email). On the
+# screen it is a round picture: the words say so, and the ring goes on it. Staged: profile_ring.
+_ACCOUNT_LABEL = "account and settings"
+_PROFILE_SAY = re.compile(r"\b(?:profile|account) (?:picture|photo|icon|image)\b|\bavatar\b", re.I)
+
+
+def _profile_ring(label, say: str, labels: list):
+    """(label, say) for the account button of a Google app; as they were for anything else."""
+    own = next((_plain(l) for l in labels if _plain(l).lower() == _ACCOUNT_LABEL and l.rstrip().endswith("[tap]")), None)
+    if not own:
+        return label, say
+    if label and _plain(label).lower() == _ACCOUNT_LABEL:
+        return own, say if _PROFILE_SAY.search(say) else "Tap your profile picture. It is a round picture or letter."
+    if not label and _PROFILE_SAY.search(say) and _ACTION.search(say):
+        return own, say
+    return label, say
 
 
 def _plain_icons(say: str, label) -> str:
@@ -2699,6 +2718,12 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
     y = _fraction(data.get("y")) if image and not label and spot_ok else None
     if x is None or y is None:
         x = y = None
+    if lang == "en" and not done and _staged("profile_ring", x_tester == "1"):   # 1.22
+        ringed = _profile_ring(label, say, labels)
+        if ringed != (label, say):
+            STATS["profile_ring"] += 1
+            _fired("profile_ring")
+            (label, say), x, y, look = ringed, None, None, None
     if lang == "en" and label and _staged("plain_icons", x_tester == "1"):   # 1.04: "Tap the back arrow."
         plainer = _plain_icons(say, label)
         if plainer != say:
@@ -3587,6 +3612,7 @@ STAGED = {              # rule name -> the server version that brought it
     "upload_started": "1.11",
     "no_restart": "1.12",
     "picker_title": "1.13",
+    "profile_ring": "1.22",        # "Tap your profile picture" gets its ring: Google apps' account button, sent without the email
     "already_so": "1.21",          # "already cancelled, so tap the arrow to go back": what they asked for is so: done, it says so
     "picker_count": "1.20",        # the photo picker's Done is the step only once the count beside it has gone up
     "gallery_words_ring": "1.19",  # on a gallery, the words and the ring agree: never "Tap your video" with the ring on the "+"
