@@ -4,6 +4,7 @@ import main
 main.PAUSED_RULES.add("youtube_road")   # 1.25 has a ready step for these pages (test_v125): off, so the rules below are what is tested
 # 0.96: these checks are for the fast AI at these moments; with "careful" on, test_v96_careful checks the stronger one
 main._launch["paused"]["careful"] = "Paused in this test"
+main.STRONG_EVERY = ""; main.PAUSED_RULES.add("second_look_strong")   # 1.29: the same, for every step and every second look
 run = asyncio.run
 
 # A pretend clock: each AI answer takes 8 seconds, without the test waiting for them

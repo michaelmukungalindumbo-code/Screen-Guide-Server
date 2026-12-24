@@ -54,4 +54,10 @@ async def main_check() -> int:
     return failed
 
 
-sys.exit(1 if asyncio.run(main_check()) else 0)
+async def all_checks() -> int:
+    import guide_exam   # 24 Dec: and the guides: real screens, the right next tap, a score (once for each server version)
+    bad = await guide_exam.exam(main)
+    return bad + await main_check()
+
+
+sys.exit(1 if asyncio.run(all_checks()) else 0)

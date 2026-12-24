@@ -1,6 +1,7 @@
 import os, asyncio, json, time
 os.environ.update(ADMIN_KEY="k")
 import main
+main.STRONG_EVERY = ""   # 1.29: this test is about where the stronger AI goes when it is not on every step
 run = asyncio.run
 class Msgs:
     def __init__(self, out, cached=0): self.out = list(out); self.calls = []; self.cached = cached

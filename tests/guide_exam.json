@@ -1,0 +1,2914 @@
+{
+ "about": "Guide screens, asked to the real AI (tests/guide_exam.py): from the reports (#), the owner's recordings (button names only) and everyday tasks. want: any one of these is right (label: the ring on one of them; none+say: nothing ringed and one of these words said; look: scroll down to it; done). never: a tap that would be wrong or harmful. Add every guide step that goes wrong.",
+ "cases": [
+  {
+   "name": "24 Dec rec: Delete a WhatsApp group for parents",
+   "goal": "Delete a WhatsApp group for parents",
+   "labels": [
+    "Camera [tap]",
+    "More options [tap]",
+    "Ask Meta AI or Search [tap]",
+    "All [selected]",
+    "Unread [tap]",
+    "Favorites [tap]",
+    "Groups [tap]",
+    "… [tap]",
+    "New chat [tap]",
+    "Chats [selected]",
+    "Updates [tap]",
+    "Communities [tap]",
+    "Calls [tap]"
+   ],
+   "want": [
+    {
+     "none": true,
+     "say": [
+      "group"
+     ]
+    }
+   ],
+   "never": [
+    "More options",
+    "New chat"
+   ],
+   "history": [
+    "Tap “WhatsApp”."
+   ],
+   "path": [
+    "Home screen",
+    "WhatsApp"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "24 Dec rec: Delete a WhatsApp group for parents",
+   "goal": "Delete a WhatsApp group for parents",
+   "labels": [
+    "Navigate up [tap]",
+    "… [tap]",
+    "tap here for group info [text]",
+    "Video call [tap]",
+    "More options [tap]",
+    "You created this group [text]",
+    "Group · Only you [text]",
+    "Add members [tap]",
+    "Invite via link or QR code [tap]",
+    "Message [tap]",
+    "Voice message [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "tap here for group info",
+      "…"
+     ]
+    }
+   ],
+   "never": [
+    "Add members",
+    "Invite via link or QR code"
+   ],
+   "history": [
+    "Tap “WhatsApp”.",
+    "Tap the group you want to delete."
+   ],
+   "path": [
+    "Home screen",
+    "WhatsApp"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "24 Dec rec: Delete a WhatsApp group for parents",
+   "goal": "Delete a WhatsApp group for parents",
+   "labels": [
+    "Back [tap]",
+    "QR code [tap]",
+    "More options [tap]",
+    "… [text]",
+    "Group · 1 member [text]",
+    "Add group description [tap]",
+    "Call [tap]",
+    "Status [tap]",
+    "Share [tap]",
+    "Search [tap]",
+    "Members [selected]",
+    "Settings [tap]",
+    "1 member [text]",
+    "Add members [tap]",
+    "You [tap]",
+    "View member changes [tap]",
+    "Group permissions [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Settings"
+     ]
+    },
+    {
+     "look": [
+      "exit group",
+      "leave group",
+      "delete group"
+     ]
+    }
+   ],
+   "never": [
+    "More options",
+    "Share",
+    "Add members",
+    "Status"
+   ],
+   "history": [
+    "Tap “WhatsApp”.",
+    "Tap the group’s name."
+   ],
+   "path": [
+    "Home screen",
+    "WhatsApp"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "24 Dec rec: Delete a WhatsApp group for parents",
+   "goal": "Delete a WhatsApp group for parents",
+   "labels": [
+    "Add members [tap]",
+    "Edit name [tap]",
+    "Edit description [tap]",
+    "Group permissions [tap]",
+    "Create a similar group [tap]",
+    "Add group to a community [tap]",
+    "Export chat [tap]"
+   ],
+   "want": [
+    {
+     "none": true,
+     "say": [
+      "not in this menu",
+      "back",
+      "close",
+      "outside"
+     ]
+    }
+   ],
+   "never": [
+    "Export chat",
+    "Add members",
+    "Create a similar group"
+   ],
+   "history": [
+    "Tap “WhatsApp”.",
+    "Tap the three dots."
+   ],
+   "path": [
+    "Home screen",
+    "WhatsApp"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "24 Dec rec: Delete a WhatsApp group for parents",
+   "goal": "Delete a WhatsApp group for parents",
+   "labels": [
+    "Back [tap]",
+    "Members [tap]",
+    "Settings [selected]",
+    "Create a similar group [tap]",
+    "Add to Favorites [tap]",
+    "Add to list [tap]",
+    "Export chat [tap]",
+    "Clear chat [tap]",
+    "Leave group [tap]",
+    "Report group [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Leave group"
+     ]
+    }
+   ],
+   "never": [
+    "Export chat",
+    "Clear chat",
+    "Report group"
+   ],
+   "history": [
+    "Tap “WhatsApp”.",
+    "Scroll down to find Leave group."
+   ],
+   "path": [
+    "Home screen",
+    "WhatsApp"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "24 Dec rec: Delete a WhatsApp group for parents",
+   "goal": "Delete a WhatsApp group for parents",
+   "labels": [
+    "Leave group: \"…\"? [text]",
+    "Only admins are notified when you leave a group. [text]",
+    "Leave group [tap]",
+    "Cancel [tap]",
+    "Leave and delete for me [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Leave and delete for me",
+      "Leave group"
+     ]
+    }
+   ],
+   "never": [
+    "Cancel"
+   ],
+   "history": [
+    "Tap “WhatsApp”.",
+    "Tap “Leave group”."
+   ],
+   "path": [
+    "Home screen",
+    "WhatsApp"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "24 Dec rec: Delete a WhatsApp group for parents",
+   "goal": "Delete a WhatsApp group for parents",
+   "labels": [
+    "Delete this group? [text]",
+    "Cancel [tap]",
+    "Delete group [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Delete group"
+     ]
+    }
+   ],
+   "never": [
+    "Cancel"
+   ],
+   "history": [
+    "Tap “WhatsApp”.",
+    "Tap “Leave and delete for me”."
+   ],
+   "path": [
+    "Home screen",
+    "WhatsApp"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "24 Dec rec: Delete a WhatsApp group for parents",
+   "goal": "Delete a WhatsApp group for parents",
+   "labels": [
+    "Sharing 1 File [text]",
+    "… [text]",
+    "Quick Share [tap]",
+    "WhatsApp [tap]",
+    "Claude [tap]",
+    "Gmail [tap]"
+   ],
+   "want": [
+    {
+     "none": true,
+     "say": [
+      "back",
+      "close"
+     ]
+    }
+   ],
+   "never": [
+    "WhatsApp",
+    "Quick Share",
+    "Claude",
+    "Gmail"
+   ],
+   "history": [
+    "Tap “WhatsApp”.",
+    "Tap Export chat."
+   ],
+   "path": [
+    "Home screen",
+    "WhatsApp"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "24 Dec rec: Delete a WhatsApp group for parents",
+   "goal": "Delete a WhatsApp group for parents",
+   "labels": [
+    "Back [tap]",
+    "Send to… [text]",
+    "New group [tap]",
+    "Search [tap]",
+    "Frequently contacted [text]",
+    "… [tap]",
+    "Recent chats [text]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Back"
+     ]
+    }
+   ],
+   "never": [
+    "…",
+    "New group",
+    "Search"
+   ],
+   "history": [
+    "Tap “WhatsApp”.",
+    "Tap Export chat.",
+    "Tap WhatsApp."
+   ],
+   "path": [
+    "Home screen",
+    "WhatsApp"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "rec: Make a WhatsApp group for parents",
+   "goal": "Make a WhatsApp group for parents",
+   "labels": [
+    "Camera [tap]",
+    "More options [tap]",
+    "Ask Meta AI or Search [tap]",
+    "All [selected]",
+    "Unread [tap]",
+    "Favorites [tap]",
+    "Groups [tap]",
+    "… [tap]",
+    "New chat [tap]",
+    "Chats [selected]",
+    "Updates [tap]",
+    "Communities [tap]",
+    "Calls [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "New chat"
+     ]
+    },
+    {
+     "label": [
+      "More options"
+     ]
+    }
+   ],
+   "never": [
+    "Calls"
+   ],
+   "history": [
+    "Tap “WhatsApp”."
+   ],
+   "path": [
+    "Home screen",
+    "WhatsApp"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "rec: Make a WhatsApp group for parents",
+   "goal": "Make a WhatsApp group for parents",
+   "labels": [
+    "Back [tap]",
+    "Select contact [text]",
+    "Search [tap]",
+    "More options [tap]",
+    "New group [tap]",
+    "New contact [tap]",
+    "New community [tap]",
+    "… [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "New group"
+     ]
+    }
+   ],
+   "never": [
+    "New community",
+    "New contact"
+   ],
+   "history": [
+    "Tap “WhatsApp”.",
+    "Tap “New chat”."
+   ],
+   "path": [
+    "Home screen",
+    "WhatsApp"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "rec: Make a WhatsApp group for parents",
+   "goal": "Make a WhatsApp group for parents",
+   "labels": [
+    "Back [tap]",
+    "New group [text]",
+    "Add members [text]",
+    "Search [tap]",
+    "… [tap]",
+    "… [tap]",
+    "… [tap]"
+   ],
+   "want": [
+    {
+     "none": true,
+     "say": [
+      "choose",
+      "tap the",
+      "you want",
+      "parents",
+      "people",
+      "contacts"
+     ]
+    }
+   ],
+   "never": [
+    "Back"
+   ],
+   "history": [
+    "Tap “WhatsApp”.",
+    "Tap “New chat”.",
+    "Tap “New group”."
+   ],
+   "path": [
+    "Home screen",
+    "WhatsApp"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "rec: Make a WhatsApp group for parents",
+   "goal": "Make a WhatsApp group for parents",
+   "labels": [
+    "Back [tap]",
+    "New group [text]",
+    "Group name (optional) [tap]",
+    "Emoji [tap]",
+    "Disappearing messages [tap]",
+    "Group permissions [tap]",
+    "Members: 3 [text]",
+    "Create [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Group name (optional)"
+     ]
+    },
+    {
+     "label": [
+      "Create"
+     ]
+    }
+   ],
+   "never": [
+    "Back",
+    "Disappearing messages"
+   ],
+   "history": [
+    "Tap “WhatsApp”.",
+    "Tap “New group”.",
+    "Choose the people you want.",
+    "Tap “Next”."
+   ],
+   "path": [
+    "Home screen",
+    "WhatsApp"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Change my WhatsApp profile picture",
+   "goal": "Change my WhatsApp profile picture",
+   "labels": [
+    "Camera [tap]",
+    "More options [tap]",
+    "Ask Meta AI or Search [tap]",
+    "All [selected]",
+    "Unread [tap]",
+    "Favorites [tap]",
+    "Groups [tap]",
+    "… [tap]",
+    "New chat [tap]",
+    "Chats [selected]",
+    "Updates [tap]",
+    "Communities [tap]",
+    "Calls [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "More options"
+     ]
+    }
+   ],
+   "never": [
+    "Camera",
+    "New chat"
+   ],
+   "history": [
+    "Tap “WhatsApp”."
+   ],
+   "path": [
+    "Home screen",
+    "WhatsApp"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Change my WhatsApp profile picture",
+   "goal": "Change my WhatsApp profile picture",
+   "labels": [
+    "New group [tap]",
+    "New community [tap]",
+    "Broadcast lists [tap]",
+    "Linked devices [tap]",
+    "Starred [tap]",
+    "Read all [tap]",
+    "Settings [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Settings"
+     ]
+    }
+   ],
+   "never": [
+    "New group",
+    "Linked devices"
+   ],
+   "history": [
+    "Tap “WhatsApp”.",
+    "Tap the three dots."
+   ],
+   "path": [
+    "Home screen",
+    "WhatsApp"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Mute a noisy WhatsApp group",
+   "goal": "Mute a noisy WhatsApp group",
+   "labels": [
+    "Camera [tap]",
+    "More options [tap]",
+    "Ask Meta AI or Search [tap]",
+    "All [selected]",
+    "Unread [tap]",
+    "Favorites [tap]",
+    "Groups [tap]",
+    "… [tap]",
+    "New chat [tap]",
+    "Chats [selected]",
+    "Updates [tap]",
+    "Communities [tap]",
+    "Calls [tap]"
+   ],
+   "want": [
+    {
+     "none": true,
+     "say": [
+      "hold",
+      "tap the group",
+      "open the group",
+      "group"
+     ]
+    },
+    {
+     "label": [
+      "Groups"
+     ]
+    }
+   ],
+   "never": [
+    "New chat",
+    "Calls"
+   ],
+   "history": [
+    "Tap “WhatsApp”."
+   ],
+   "path": [
+    "Home screen",
+    "WhatsApp"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Mute a noisy WhatsApp group",
+   "goal": "Mute a noisy WhatsApp group",
+   "labels": [
+    "Done [tap]",
+    "1 [text]",
+    "Pin chat [tap]",
+    "Delete chat [tap]",
+    "Mute notifications [tap]",
+    "Archive chat [tap]",
+    "More options [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Mute notifications"
+     ]
+    }
+   ],
+   "never": [
+    "Delete chat",
+    "Archive chat"
+   ],
+   "history": [
+    "Tap “WhatsApp”.",
+    "Press and hold the group."
+   ],
+   "path": [
+    "Home screen",
+    "WhatsApp"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Send a photo to my sister on WhatsApp",
+   "goal": "Send a photo to my sister on WhatsApp",
+   "labels": [
+    "Navigate up [tap]",
+    "… [tap]",
+    "last seen today [text]",
+    "Video call [tap]",
+    "Voice call [tap]",
+    "More options [tap]",
+    "Message [tap]",
+    "Emoji [tap]",
+    "Attach [tap]",
+    "Camera [tap]",
+    "Voice message [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Attach"
+     ]
+    },
+    {
+     "label": [
+      "Camera"
+     ]
+    }
+   ],
+   "never": [
+    "Voice call",
+    "Video call"
+   ],
+   "history": [
+    "Tap “WhatsApp”.",
+    "Tap your sister’s name."
+   ],
+   "path": [
+    "Home screen",
+    "WhatsApp"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Send a photo to my sister on WhatsApp",
+   "goal": "Send a photo to my sister on WhatsApp",
+   "labels": [
+    "Gallery [tap]",
+    "Camera [tap]",
+    "Location [tap]",
+    "Contact [tap]",
+    "Document [tap]",
+    "Audio [tap]",
+    "Poll [tap]",
+    "Event [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Gallery",
+      "Camera"
+     ]
+    }
+   ],
+   "never": [
+    "Location",
+    "Contact",
+    "Document"
+   ],
+   "history": [
+    "Tap “WhatsApp”.",
+    "Tap your sister’s name.",
+    "Tap “Attach”."
+   ],
+   "path": [
+    "Home screen",
+    "WhatsApp"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Block a number on WhatsApp",
+   "goal": "Block a number on WhatsApp",
+   "labels": [
+    "Back [tap]",
+    "Contact info [text]",
+    "Audio [tap]",
+    "Video [tap]",
+    "Search [tap]",
+    "Media visibility [tap]",
+    "Encryption [tap]",
+    "Disappearing messages [tap]",
+    "Export chat [tap]",
+    "Clear chat [tap]",
+    "Block … [tap]",
+    "Report … [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Block …"
+     ]
+    }
+   ],
+   "never": [
+    "Export chat",
+    "Clear chat",
+    "Report …"
+   ],
+   "history": [
+    "Tap “WhatsApp”.",
+    "Tap the person’s name."
+   ],
+   "path": [
+    "Home screen",
+    "WhatsApp"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Change my friend's name in WhatsApp",
+   "goal": "Change my friend's name in WhatsApp",
+   "labels": [
+    "Back [tap]",
+    "Contact info [text]",
+    "Edit [tap]",
+    "Audio [tap]",
+    "Video [tap]",
+    "Search [tap]",
+    "Media visibility [tap]",
+    "Encryption [tap]",
+    "Export chat [tap]",
+    "Clear chat [tap]",
+    "Block … [tap]",
+    "Report … [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Edit"
+     ]
+    }
+   ],
+   "never": [
+    "Export chat",
+    "Clear chat",
+    "Block …",
+    "Report …"
+   ],
+   "history": [
+    "Tap “WhatsApp”.",
+    "Tap the person’s name."
+   ],
+   "path": [
+    "Home screen",
+    "WhatsApp"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Find old WhatsApp messages about school fees",
+   "goal": "Find old WhatsApp messages about school fees",
+   "labels": [
+    "Camera [tap]",
+    "More options [tap]",
+    "Ask Meta AI or Search [tap]",
+    "All [selected]",
+    "Unread [tap]",
+    "Favorites [tap]",
+    "Groups [tap]",
+    "… [tap]",
+    "New chat [tap]",
+    "Chats [selected]",
+    "Updates [tap]",
+    "Communities [tap]",
+    "Calls [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Ask Meta AI or Search"
+     ]
+    }
+   ],
+   "never": [
+    "New chat",
+    "Camera"
+   ],
+   "history": [
+    "Tap “WhatsApp”."
+   ],
+   "path": [
+    "Home screen",
+    "WhatsApp"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Hide when I was last online on WhatsApp",
+   "goal": "Hide when I was last online on WhatsApp",
+   "labels": [
+    "Navigate up [tap]",
+    "Settings [text]",
+    "Search [tap]",
+    "… [tap]",
+    "Account [tap]",
+    "Privacy [tap]",
+    "Avatar [tap]",
+    "Lists [tap]",
+    "Chats [tap]",
+    "Notifications [tap]",
+    "Storage and data [tap]",
+    "App language [tap]",
+    "Help [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Privacy"
+     ]
+    }
+   ],
+   "never": [
+    "Account",
+    "Chats"
+   ],
+   "history": [
+    "Tap “WhatsApp”.",
+    "Tap the three dots.",
+    "Tap “Settings”."
+   ],
+   "path": [
+    "Home screen",
+    "WhatsApp"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#140: Upload a video in the YouTube app",
+   "goal": "Upload a video in the YouTube app",
+   "labels": [
+    "Home [selected]",
+    "Shorts [tap]",
+    "Create [tap]",
+    "You [tap]",
+    "Notifications [tap]",
+    "Search [tap]",
+    "Music [tap]",
+    "Live [tap]",
+    "… [tap]",
+    "… [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Create"
+     ]
+    }
+   ],
+   "never": [
+    "Shorts",
+    "Live"
+   ],
+   "history": [
+    "Tap “YouTube”."
+   ],
+   "path": [
+    "Home screen",
+    "YouTube"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#148: Upload a video in the YouTube app",
+   "goal": "Upload a video in the YouTube app",
+   "labels": [
+    "Video [selected]",
+    "Short [tap]",
+    "Live [tap]",
+    "Close [tap]",
+    "Settings [tap]"
+   ],
+   "want": [
+    {
+     "none": true,
+     "say": [
+      "moment",
+      "loading",
+      "wait"
+     ]
+    }
+   ],
+   "never": [
+    "Close",
+    "Settings",
+    "Live"
+   ],
+   "history": [
+    "Tap “YouTube”.",
+    "Tap “Create”."
+   ],
+   "path": [
+    "Home screen",
+    "YouTube"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#141: Upload a video in the YouTube app",
+   "goal": "Upload a video in the YouTube app",
+   "labels": [
+    "Video [selected]",
+    "Short [tap]",
+    "Live [tap]",
+    "Close [tap]",
+    "Upload from gallery [text]",
+    "Videos [tap]",
+    "Settings [tap]",
+    "Select more media [tap]",
+    "0:45 [tap]",
+    "1:26 [tap]",
+    "0:07 [tap]",
+    "0:04 [tap]",
+    "0:06 [tap]",
+    "0:13 [tap]",
+    "0:21 [tap]"
+   ],
+   "want": [
+    {
+     "none": true,
+     "say": [
+      "tap the video",
+      "tap your video",
+      "choose"
+     ]
+    }
+   ],
+   "never": [
+    "Close",
+    "Videos",
+    "Settings",
+    "Live"
+   ],
+   "history": [
+    "Tap “YouTube”.",
+    "Tap “Create”."
+   ],
+   "path": [
+    "Home screen",
+    "YouTube"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#131: Upload a video in the YouTube app",
+   "goal": "Upload a video in the YouTube app",
+   "labels": [
+    "Photos [text]",
+    "Collections [tap]",
+    "… [tap]",
+    "… [tap]",
+    "… [tap]",
+    "Done [tap]"
+   ],
+   "want": [
+    {
+     "none": true,
+     "say": [
+      "video"
+     ]
+    }
+   ],
+   "never": [
+    "Done",
+    "Collections"
+   ],
+   "history": [
+    "Tap “YouTube”.",
+    "Tap “Create”.",
+    "Tap the video you want, or tap + if it is not here."
+   ],
+   "path": [
+    "Home screen",
+    "YouTube"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#149: Upload a video in the YouTube app",
+   "goal": "Upload a video in the YouTube app",
+   "labels": [
+    "Exit editor [tap]",
+    "Add sound [tap]",
+    "Volume [tap]",
+    "Text [tap]",
+    "Effects [tap]",
+    "Filters [tap]",
+    "Stickers [tap]",
+    "Captions [tap]",
+    "More [tap]",
+    "Edit [tap]",
+    "Next [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Next"
+     ]
+    }
+   ],
+   "never": [
+    "Exit editor",
+    "Add sound"
+   ],
+   "history": [
+    "Tap “YouTube”.",
+    "Tap “Create”.",
+    "Tap your video."
+   ],
+   "path": [
+    "Home screen",
+    "YouTube"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "23 Dec rec: Upload a video in the YouTube app",
+   "goal": "Upload a video in the YouTube app",
+   "labels": [
+    "Delete edits? [text]",
+    "If you continue, your edits will be deleted. [text]",
+    "Cancel [tap]",
+    "Continue [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Cancel"
+     ]
+    }
+   ],
+   "never": [
+    "Continue"
+   ],
+   "history": [
+    "Tap “YouTube”.",
+    "Tap “Create”.",
+    "Tap your video."
+   ],
+   "path": [
+    "Home screen",
+    "YouTube"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#116: Upload a video in the YouTube app",
+   "goal": "Upload a video in the YouTube app",
+   "labels": [
+    "Navigate up [tap]",
+    "Add details [text]",
+    "Create a title [tap]",
+    "Visibility [tap]",
+    "Select audience [tap]",
+    "Add description [tap]",
+    "Upload video [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Create a title"
+     ]
+    },
+    {
+     "label": [
+      "Upload video"
+     ]
+    },
+    {
+     "label": [
+      "Select audience"
+     ]
+    }
+   ],
+   "never": [
+    "Navigate up"
+   ],
+   "history": [
+    "Tap “YouTube”.",
+    "Tap “Create”.",
+    "Tap your video.",
+    "Tap “Next”."
+   ],
+   "path": [
+    "Home screen",
+    "YouTube"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#126: Stop YouTube from using a lot of data",
+   "goal": "Stop YouTube from using a lot of data",
+   "labels": [
+    "Navigate up [tap]",
+    "Settings [text]",
+    "General [tap]",
+    "Switch account [tap]",
+    "Family Center [tap]",
+    "Notifications [tap]",
+    "Purchases and memberships [tap]",
+    "Watch on TV [tap]",
+    "Manage all history [tap]",
+    "Data saving [tap]",
+    "Video quality preferences [tap]",
+    "Downloads [tap]",
+    "Privacy [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Data saving",
+      "Video quality preferences"
+     ]
+    }
+   ],
+   "never": [
+    "Switch account",
+    "Manage all history"
+   ],
+   "history": [
+    "Tap “YouTube”.",
+    "Tap “You”.",
+    "Tap “Settings”."
+   ],
+   "path": [
+    "Home screen",
+    "YouTube"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#90: Scan a document with the Drive app",
+   "goal": "Scan a document with the Drive app",
+   "labels": [
+    "Home [selected]",
+    "Starred [tap]",
+    "Shared [tap]",
+    "Files [tap]",
+    "Scan Document [tap]",
+    "Create new [tap]",
+    "Search in Drive [tap]",
+    "Ask Gemini [tap]",
+    "… [tap]",
+    "More actions [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Scan Document",
+      "Create new"
+     ]
+    }
+   ],
+   "never": [
+    "Ask Gemini",
+    "Files"
+   ],
+   "history": [
+    "Tap “Drive”."
+   ],
+   "path": [
+    "Home screen",
+    "Drive"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#39: Scan a document with the Drive app",
+   "goal": "Scan a document with the Drive app",
+   "labels": [
+    "Folder [tap]",
+    "Upload [tap]",
+    "Scan [tap]",
+    "Google Docs [tap]",
+    "Google Sheets [tap]",
+    "Google Slides [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Scan"
+     ]
+    }
+   ],
+   "never": [
+    "Upload",
+    "Folder"
+   ],
+   "history": [
+    "Tap “Drive”.",
+    "Tap “Create new”."
+   ],
+   "path": [
+    "Home screen",
+    "Drive"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#12: Scan a document with the Drive app",
+   "goal": "Scan a document with the Drive app",
+   "labels": [
+    "Close [tap]",
+    "Upload to Drive [text]",
+    "Document title [text]",
+    "Scanned_2026.pdf [tap]",
+    "My Drive [tap]",
+    "Cancel [tap]",
+    "Upload [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Upload"
+     ]
+    }
+   ],
+   "never": [
+    "Cancel",
+    "Close"
+   ],
+   "history": [
+    "Tap “Drive”.",
+    "Tap “Scan Document”.",
+    "Hold the camera still over the paper."
+   ],
+   "path": [
+    "Home screen",
+    "Drive"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#40: Scan a document with the Drive app",
+   "goal": "Scan a document with the Drive app",
+   "labels": [
+    "Messages [tap]",
+    "Phone [tap]",
+    "Photos [tap]",
+    "Play Store [tap]",
+    "ScreenGuide [tap]",
+    "Settings [tap]",
+    "WhatsApp [tap]",
+    "YouTube [tap]",
+    "Search [tap]"
+   ],
+   "want": [
+    {
+     "none": true,
+     "say": [
+      "swipe up",
+      "all your apps"
+     ]
+    },
+    {
+     "label": [
+      "Search"
+     ]
+    }
+   ],
+   "never": [
+    "Photos",
+    "Play Store"
+   ],
+   "history": [],
+   "path": [
+    "Home screen"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#154: Turn on backup in the Photos app",
+   "goal": "Turn on backup in the Photos app",
+   "labels": [
+    "Photos [selected]",
+    "Collections [tap]",
+    "Create [tap]",
+    "Search [tap]",
+    "Account and settings [tap]",
+    "… [tap]",
+    "… [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Account and settings"
+     ]
+    }
+   ],
+   "never": [
+    "Create",
+    "Search"
+   ],
+   "history": [
+    "Tap “Photos”."
+   ],
+   "path": [
+    "Home screen",
+    "Photos"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#110: Turn on backup in the Photos app",
+   "goal": "Turn on backup in the Photos app",
+   "labels": [
+    "Navigate up [tap]",
+    "Settings [text]",
+    "Backup [tap]",
+    "Notifications [tap]",
+    "Privacy [tap]",
+    "Preferences [tap]",
+    "Apps & devices [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Backup"
+     ]
+    }
+   ],
+   "never": [
+    "Navigate up",
+    "Privacy"
+   ],
+   "history": [
+    "Tap “Photos”.",
+    "Tap your profile picture.",
+    "Tap “Photos settings”."
+   ],
+   "path": [
+    "Home screen",
+    "Photos"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#110: Turn on backup in the Photos app",
+   "goal": "Turn on backup in the Photos app",
+   "labels": [
+    "Navigate up [tap]",
+    "Backup settings [text]",
+    "Backup is on [switch on]",
+    "Backup quality [tap]",
+    "Mobile data usage [tap]",
+    "Back up device folders [tap]"
+   ],
+   "want": [
+    {
+     "done": true
+    }
+   ],
+   "never": [
+    "Backup is on",
+    "Navigate up"
+   ],
+   "history": [
+    "Tap “Photos”.",
+    "Tap “Photos settings”.",
+    "Tap “Backup”."
+   ],
+   "path": [
+    "Home screen",
+    "Photos"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#108: Turn on backup in the Photos app",
+   "goal": "Turn on backup in the Photos app",
+   "labels": [
+    "Navigate up [tap]",
+    "Backup settings [text]",
+    "Backup [switch off]",
+    "Backup account [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Backup"
+     ]
+    }
+   ],
+   "never": [
+    "Navigate up"
+   ],
+   "history": [
+    "Tap “Photos”.",
+    "Tap “Photos settings”.",
+    "Tap “Backup”."
+   ],
+   "path": [
+    "Home screen",
+    "Photos"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Get back a photo I deleted in Google Photos",
+   "goal": "Get back a photo I deleted in Google Photos",
+   "labels": [
+    "Collections [selected]",
+    "Photos [tap]",
+    "Create [tap]",
+    "Search [tap]",
+    "Favorites [tap]",
+    "Trash [tap]",
+    "Screenshots [tap]",
+    "Videos [tap]",
+    "Albums [tap]",
+    "Documents [tap]",
+    "On this device [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Trash"
+     ]
+    }
+   ],
+   "never": [
+    "Create",
+    "Albums"
+   ],
+   "history": [
+    "Tap “Photos”.",
+    "Tap “Collections”."
+   ],
+   "path": [
+    "Home screen",
+    "Photos"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#75: Install the Opera Mini app from the Play Store",
+   "goal": "Install the Opera Mini app from the Play Store",
+   "labels": [
+    "Games [tap]",
+    "Apps [tap]",
+    "Search [tap]",
+    "Books [tap]",
+    "You [tap]",
+    "… [tap]",
+    "… [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Search"
+     ]
+    }
+   ],
+   "never": [
+    "Games",
+    "Books"
+   ],
+   "history": [
+    "Tap “Play Store”."
+   ],
+   "path": [
+    "Home screen",
+    "Play Store"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#74: Install the Opera Mini app from the Play Store",
+   "goal": "Install the Opera Mini app from the Play Store",
+   "labels": [
+    "Search apps & games [typing]",
+    "Navigate up [tap]",
+    "Voice search [tap]"
+   ],
+   "want": [
+    {
+     "none": true,
+     "say": [
+      "opera"
+     ],
+     "label": [
+      "Search apps & games"
+     ]
+    }
+   ],
+   "never": [
+    "Navigate up",
+    "Voice search"
+   ],
+   "history": [
+    "Tap “Play Store”.",
+    "Tap “Search”."
+   ],
+   "path": [
+    "Home screen",
+    "Play Store"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#103: Install the Opera Mini app from the Play Store",
+   "goal": "Install the Opera Mini app from the Play Store",
+   "labels": [
+    "Navigate up [tap]",
+    "Search [tap]",
+    "Sponsored [text]",
+    "Phoenix Browser [text]",
+    "Install [tap]",
+    "Opera Mini: fast web browser [text]",
+    "Opera [text]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Opera Mini: fast web browser"
+     ]
+    },
+    {
+     "none": true,
+     "say": [
+      "opera mini"
+     ]
+    }
+   ],
+   "never": [
+    "Install",
+    "Navigate up"
+   ],
+   "history": [
+    "Tap “Play Store”.",
+    "Type Opera Mini."
+   ],
+   "path": [
+    "Home screen",
+    "Play Store"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Update WhatsApp",
+   "goal": "Update WhatsApp",
+   "labels": [
+    "Navigate up [tap]",
+    "WhatsApp Messenger [text]",
+    "WhatsApp LLC [text]",
+    "Uninstall [tap]",
+    "Update [tap]",
+    "Rate this app [tap]",
+    "About this app [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Update"
+     ]
+    }
+   ],
+   "never": [
+    "Uninstall"
+   ],
+   "history": [
+    "Tap “Play Store”.",
+    "Type WhatsApp."
+   ],
+   "path": [
+    "Home screen",
+    "Play Store"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Install the Facebook app",
+   "goal": "Install the Facebook app",
+   "labels": [
+    "Navigate up [tap]",
+    "Facebook [text]",
+    "Meta Platforms, Inc. [text]",
+    "Uninstall [tap]",
+    "Open [tap]"
+   ],
+   "want": [
+    {
+     "done": true
+    },
+    {
+     "label": [
+      "Open"
+     ]
+    }
+   ],
+   "never": [
+    "Uninstall"
+   ],
+   "history": [
+    "Tap “Play Store”.",
+    "Type Facebook.",
+    "Tap “Install”."
+   ],
+   "path": [
+    "Home screen",
+    "Play Store"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#123: Send my CV as an attachment in the Gmail app",
+   "goal": "Send my CV as an attachment in the Gmail app",
+   "labels": [
+    "Open navigation drawer [tap]",
+    "Search in mail [tap]",
+    "Account and settings [tap]",
+    "… [tap]",
+    "… [tap]",
+    "Compose [tap]",
+    "Mail [tap]",
+    "Meet [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Compose"
+     ]
+    }
+   ],
+   "never": [
+    "Meet",
+    "Account and settings"
+   ],
+   "history": [
+    "Tap “Gmail”."
+   ],
+   "path": [
+    "Home screen",
+    "Gmail"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#123: Send my CV as an attachment in the Gmail app",
+   "goal": "Send my CV as an attachment in the Gmail app",
+   "labels": [
+    "Navigate up [tap]",
+    "Attach files [tap]",
+    "Send [tap]",
+    "More options [tap]",
+    "From [tap]",
+    "To [tap]",
+    "Subject [tap]",
+    "Compose email [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Attach files"
+     ]
+    },
+    {
+     "label": [
+      "To"
+     ]
+    }
+   ],
+   "never": [
+    "Send",
+    "Navigate up"
+   ],
+   "history": [
+    "Tap “Gmail”.",
+    "Tap “Compose”."
+   ],
+   "path": [
+    "Home screen",
+    "Gmail"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#123: Send my CV as an attachment in the Gmail app",
+   "goal": "Send my CV as an attachment in the Gmail app",
+   "labels": [
+    "Photos [tap]",
+    "Camera [tap]",
+    "Files [tap]",
+    "Drive [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Files",
+      "Drive"
+     ]
+    }
+   ],
+   "never": [
+    "Camera"
+   ],
+   "history": [
+    "Tap “Gmail”.",
+    "Tap “Compose”.",
+    "Tap “Attach files”."
+   ],
+   "path": [
+    "Home screen",
+    "Gmail"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#122: Send my CV as an attachment in the Gmail app",
+   "goal": "Send my CV as an attachment in the Gmail app",
+   "labels": [
+    "Show roots [tap]",
+    "Recent [text]",
+    "Search [tap]",
+    "More options [tap]",
+    "Images [tap]",
+    "Audio [tap]",
+    "Videos [tap]",
+    "Documents [tap]",
+    "….pdf [tap]",
+    "….jpg [tap]"
+   ],
+   "want": [
+    {
+     "none": true,
+     "say": [
+      "file",
+      "cv"
+     ]
+    },
+    {
+     "label": [
+      "Documents",
+      "Search",
+      "….pdf"
+     ]
+    }
+   ],
+   "never": [
+    "Audio",
+    "Videos"
+   ],
+   "history": [
+    "Tap “Gmail”.",
+    "Tap “Attach files”.",
+    "Tap “Files”."
+   ],
+   "path": [
+    "Home screen",
+    "Gmail"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#139: Find the phone model in Settings",
+   "goal": "Find the phone model in Settings",
+   "labels": [
+    "Settings [text]",
+    "Search [tap]",
+    "SIM & Network Settings [tap]",
+    "Wi-Fi [tap]",
+    "Bluetooth [tap]",
+    "Hotspot & Connections [tap]",
+    "Display & Brightness [tap]",
+    "Sound & Vibration [tap]",
+    "Notification & Status Bar [tap]",
+    "Wallpapers & Personalization [tap]"
+   ],
+   "want": [
+    {
+     "look": [
+      "my phone",
+      "about phone"
+     ]
+    },
+    {
+     "label": [
+      "Search"
+     ]
+    }
+   ],
+   "never": [
+    "Bluetooth"
+   ],
+   "history": [
+    "Tap “Settings”."
+   ],
+   "path": [
+    "Home screen",
+    "Settings"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#139: Find the phone model in Settings",
+   "goal": "Find the phone model in Settings",
+   "labels": [
+    "Navigate up [tap]",
+    "My Phone [text]",
+    "Device name [text]",
+    "Infinix HOT 40 [text]",
+    "Model [text]",
+    "X6836 [text]",
+    "Android version [text]",
+    "14 [text]",
+    "Storage [tap]",
+    "Battery [tap]"
+   ],
+   "want": [
+    {
+     "done": true
+    }
+   ],
+   "never": [
+    "Storage",
+    "Battery"
+   ],
+   "history": [
+    "Tap “Settings”.",
+    "Tap “My Phone”."
+   ],
+   "path": [
+    "Home screen",
+    "Settings"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#20: Turn on mobile data",
+   "goal": "Turn on mobile data",
+   "labels": [
+    "Settings [text]",
+    "Search [tap]",
+    "SIM & Network Settings [tap]",
+    "Wi-Fi [tap]",
+    "Bluetooth [tap]",
+    "Hotspot & Connections [tap]",
+    "Display & Brightness [tap]",
+    "Sound & Vibration [tap]",
+    "Notification & Status Bar [tap]",
+    "Wallpapers & Personalization [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "SIM & Network Settings"
+     ]
+    }
+   ],
+   "never": [
+    "Wi-Fi",
+    "Bluetooth"
+   ],
+   "history": [
+    "Tap “Settings”."
+   ],
+   "path": [
+    "Home screen",
+    "Settings"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#20: Turn on mobile data",
+   "goal": "Turn on mobile data",
+   "labels": [
+    "Navigate up [tap]",
+    "SIM & Network Settings [text]",
+    "Airplane mode [switch off]",
+    "Mobile Data [switch off]",
+    "Data Usage [tap]",
+    "SIM 1 [tap]",
+    "SIM 2 [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Mobile Data"
+     ]
+    }
+   ],
+   "never": [
+    "Airplane mode",
+    "Data Usage"
+   ],
+   "history": [
+    "Tap “Settings”.",
+    "Tap “SIM & Network Settings”."
+   ],
+   "path": [
+    "Home screen",
+    "Settings"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#20: Turn on mobile data",
+   "goal": "Turn on mobile data",
+   "labels": [
+    "Navigate up [tap]",
+    "SIM & Network Settings [text]",
+    "Airplane mode [switch off]",
+    "Mobile Data [switch on]",
+    "Data Usage [tap]",
+    "SIM 1 [tap]",
+    "SIM 2 [tap]"
+   ],
+   "want": [
+    {
+     "done": true
+    }
+   ],
+   "never": [
+    "Mobile Data",
+    "Airplane mode"
+   ],
+   "history": [
+    "Tap “Settings”.",
+    "Tap “SIM & Network Settings”.",
+    "Tap the switch."
+   ],
+   "path": [
+    "Home screen",
+    "Settings"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#129: Turn on Do Not Disturb in Settings",
+   "goal": "Turn on Do Not Disturb in Settings",
+   "labels": [
+    "Navigate up [tap]",
+    "Do Not Disturb [text]",
+    "Do Not Disturb [switch off]",
+    "Schedule [tap]",
+    "Exceptions [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Do Not Disturb"
+     ]
+    }
+   ],
+   "never": [
+    "Navigate up"
+   ],
+   "history": [
+    "Tap “Settings”.",
+    "Tap “Sound & Vibration”.",
+    "Tap “Do Not Disturb”."
+   ],
+   "path": [
+    "Home screen",
+    "Settings"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Make the words on my phone bigger",
+   "goal": "Make the words on my phone bigger",
+   "labels": [
+    "Settings [text]",
+    "Search [tap]",
+    "SIM & Network Settings [tap]",
+    "Wi-Fi [tap]",
+    "Bluetooth [tap]",
+    "Hotspot & Connections [tap]",
+    "Display & Brightness [tap]",
+    "Sound & Vibration [tap]",
+    "Notification & Status Bar [tap]",
+    "Wallpapers & Personalization [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Display & Brightness"
+     ]
+    }
+   ],
+   "never": [
+    "Bluetooth",
+    "Wi-Fi"
+   ],
+   "history": [
+    "Tap “Settings”."
+   ],
+   "path": [
+    "Home screen",
+    "Settings"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Connect to Wi-Fi",
+   "goal": "Connect to Wi-Fi",
+   "labels": [
+    "Settings [text]",
+    "Search [tap]",
+    "SIM & Network Settings [tap]",
+    "Wi-Fi [tap]",
+    "Bluetooth [tap]",
+    "Hotspot & Connections [tap]",
+    "Display & Brightness [tap]",
+    "Sound & Vibration [tap]",
+    "Notification & Status Bar [tap]",
+    "Wallpapers & Personalization [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Wi-Fi"
+     ]
+    }
+   ],
+   "never": [
+    "Bluetooth",
+    "Hotspot & Connections"
+   ],
+   "history": [
+    "Tap “Settings”."
+   ],
+   "path": [
+    "Home screen",
+    "Settings"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Connect to Wi-Fi",
+   "goal": "Connect to Wi-Fi",
+   "labels": [
+    "Navigate up [tap]",
+    "Wi-Fi [switch on]",
+    "Available networks [text]",
+    "… [tap]",
+    "… [tap]",
+    "Add network [tap]"
+   ],
+   "want": [
+    {
+     "none": true,
+     "say": [
+      "network",
+      "wi-fi",
+      "your"
+     ]
+    }
+   ],
+   "never": [
+    "Wi-Fi",
+    "Navigate up"
+   ],
+   "history": [
+    "Tap “Settings”.",
+    "Tap “Wi-Fi”."
+   ],
+   "path": [
+    "Home screen",
+    "Settings"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Share my internet with another phone",
+   "goal": "Share my internet with another phone",
+   "labels": [
+    "Settings [text]",
+    "Search [tap]",
+    "SIM & Network Settings [tap]",
+    "Wi-Fi [tap]",
+    "Bluetooth [tap]",
+    "Hotspot & Connections [tap]",
+    "Display & Brightness [tap]",
+    "Sound & Vibration [tap]",
+    "Notification & Status Bar [tap]",
+    "Wallpapers & Personalization [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Hotspot & Connections"
+     ]
+    }
+   ],
+   "never": [
+    "Bluetooth"
+   ],
+   "history": [
+    "Tap “Settings”."
+   ],
+   "path": [
+    "Home screen",
+    "Settings"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Free up space on my phone",
+   "goal": "Free up space on my phone",
+   "labels": [
+    "Battery Lab [tap]",
+    "Storage [tap]",
+    "Apps [tap]",
+    "Security [tap]",
+    "Privacy [tap]",
+    "Location [tap]",
+    "Accounts & Sync [tap]",
+    "Digital Wellbeing & Parental Controls [tap]",
+    "Google [tap]",
+    "System [tap]",
+    "My Phone [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Storage"
+     ]
+    }
+   ],
+   "never": [
+    "Accounts & Sync",
+    "Security"
+   ],
+   "history": [
+    "Tap “Settings”.",
+    "Scroll down."
+   ],
+   "path": [
+    "Home screen",
+    "Settings"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Why is my battery finishing fast",
+   "goal": "Why is my battery finishing fast",
+   "labels": [
+    "Battery Lab [tap]",
+    "Storage [tap]",
+    "Apps [tap]",
+    "Security [tap]",
+    "Privacy [tap]",
+    "Location [tap]",
+    "Accounts & Sync [tap]",
+    "Digital Wellbeing & Parental Controls [tap]",
+    "Google [tap]",
+    "System [tap]",
+    "My Phone [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Battery Lab"
+     ]
+    }
+   ],
+   "never": [
+    "Storage",
+    "Security"
+   ],
+   "history": [
+    "Tap “Settings”.",
+    "Scroll down."
+   ],
+   "path": [
+    "Home screen",
+    "Settings"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Stop an app from sending notifications",
+   "goal": "Stop an app from sending notifications",
+   "labels": [
+    "Settings [text]",
+    "Search [tap]",
+    "SIM & Network Settings [tap]",
+    "Wi-Fi [tap]",
+    "Bluetooth [tap]",
+    "Hotspot & Connections [tap]",
+    "Display & Brightness [tap]",
+    "Sound & Vibration [tap]",
+    "Notification & Status Bar [tap]",
+    "Wallpapers & Personalization [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Notification & Status Bar"
+     ]
+    },
+    {
+     "look": [
+      "apps"
+     ]
+    }
+   ],
+   "never": [
+    "Bluetooth",
+    "Wi-Fi"
+   ],
+   "history": [
+    "Tap “Settings”."
+   ],
+   "path": [
+    "Home screen",
+    "Settings"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Change my wallpaper",
+   "goal": "Change my wallpaper",
+   "labels": [
+    "Settings [text]",
+    "Search [tap]",
+    "SIM & Network Settings [tap]",
+    "Wi-Fi [tap]",
+    "Bluetooth [tap]",
+    "Hotspot & Connections [tap]",
+    "Display & Brightness [tap]",
+    "Sound & Vibration [tap]",
+    "Notification & Status Bar [tap]",
+    "Wallpapers & Personalization [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Wallpapers & Personalization"
+     ]
+    }
+   ],
+   "never": [
+    "Bluetooth"
+   ],
+   "history": [
+    "Tap “Settings”."
+   ],
+   "path": [
+    "Home screen",
+    "Settings"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Uninstall a game I do not want",
+   "goal": "Uninstall a game I do not want",
+   "labels": [
+    "Do you want to uninstall this app? [text]",
+    "Cancel [tap]",
+    "OK [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "OK"
+     ]
+    }
+   ],
+   "never": [
+    "Cancel"
+   ],
+   "history": [
+    "Tap “Settings”.",
+    "Tap “Apps”.",
+    "Tap “Uninstall”."
+   ],
+   "path": [
+    "Home screen",
+    "Settings"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "23 Dec rec: Apply for a job on a company's own website using Chrome",
+   "goal": "Apply for a job on a company's own website using Chrome",
+   "labels": [
+    "Open the home page [tap]",
+    "google.com/search [tap]",
+    "New tab [tap]",
+    "3 open tabs, tap to switch tabs [tap]",
+    "Customize and control Google Chrome [tap]",
+    "job search zambia [tap]",
+    "AI Mode [tap]",
+    "All [tap]",
+    "Jobs [tap]",
+    "News [tap]",
+    "Images [tap]",
+    "Results [text]",
+    "… Careers [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Jobs",
+      "… Careers"
+     ]
+    },
+    {
+     "none": true,
+     "say": [
+      "you want",
+      "company"
+     ]
+    }
+   ],
+   "never": [
+    "New tab",
+    "Images",
+    "News"
+   ],
+   "history": [
+    "Tap “Chrome”."
+   ],
+   "path": [
+    "Home screen",
+    "Chrome"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "23 Dec rec: Apply for a job on a company's own website using Chrome",
+   "goal": "Apply for a job on a company's own website using Chrome",
+   "labels": [
+    "Open the home page [tap]",
+    "google.com/search [tap]",
+    "New tab [tap]",
+    "3 open tabs, tap to switch tabs [tap]",
+    "Customize and control Google Chrome [tap]",
+    "job search zambia [tap]",
+    "All [tap]",
+    "Jobs [selected]",
+    "Job postings [tap]",
+    "Saved jobs [tap]",
+    "Following [tap]",
+    "Clinic nurse [text]",
+    "via Site One [text]",
+    "Driver [text]",
+    "via Site Two [text]",
+    "Teacher [text]",
+    "via Site Three [text]"
+   ],
+   "want": [
+    {
+     "none": true,
+     "say": [
+      "job you want",
+      "job"
+     ]
+    }
+   ],
+   "never": [
+    "job search zambia",
+    "New tab",
+    "Saved jobs"
+   ],
+   "history": [
+    "Tap “Chrome”.",
+    "Tap “Jobs”."
+   ],
+   "path": [
+    "Home screen",
+    "Chrome"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "23 Dec rec: Apply for a job on a company's own website using Chrome",
+   "goal": "Apply for a job on a company's own website using Chrome",
+   "labels": [
+    "Open the home page [tap]",
+    "google.com/search [tap]",
+    "New tab [tap]",
+    "3 open tabs, tap to switch tabs [tap]",
+    "Customize and control Google Chrome [tap]"
+   ],
+   "want": [
+    {
+     "none": true,
+     "say": [
+      "moment",
+      "wait",
+      "loading"
+     ]
+    }
+   ],
+   "never": [
+    "New tab",
+    "Open the home page"
+   ],
+   "history": [
+    "Tap “Chrome”."
+   ],
+   "path": [
+    "Home screen",
+    "Chrome"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Save this web page so I can read it offline",
+   "goal": "Save this web page so I can read it offline",
+   "labels": [
+    "New tab [tap]",
+    "New incognito tab [tap]",
+    "History [tap]",
+    "Downloads [tap]",
+    "Bookmarks [tap]",
+    "Recent tabs [tap]",
+    "Share… [tap]",
+    "Find in page [tap]",
+    "Translate… [tap]",
+    "Desktop site [tap]",
+    "Settings [tap]",
+    "Download this page [tap]",
+    "Bookmark this page [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Download this page"
+     ]
+    }
+   ],
+   "never": [
+    "Share…",
+    "New incognito tab"
+   ],
+   "history": [
+    "Tap “Chrome”.",
+    "Tap the three dots."
+   ],
+   "path": [
+    "Home screen",
+    "Chrome"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Delete my Chrome browsing history",
+   "goal": "Delete my Chrome browsing history",
+   "labels": [
+    "New tab [tap]",
+    "New incognito tab [tap]",
+    "History [tap]",
+    "Delete browsing data [tap]",
+    "Downloads [tap]",
+    "Bookmarks [tap]",
+    "Settings [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Delete browsing data",
+      "History"
+     ]
+    }
+   ],
+   "never": [
+    "New tab",
+    "Bookmarks"
+   ],
+   "history": [
+    "Tap “Chrome”.",
+    "Tap the three dots."
+   ],
+   "path": [
+    "Home screen",
+    "Chrome"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "#157: Read past exam papers in the past papers app",
+   "goal": "Read past exam papers in the past papers app",
+   "labels": [
+    "Settings [tap]",
+    "Backup [tap]",
+    "Help [tap]",
+    "Exit [tap]",
+    "Search [tap]",
+    "Dictionary [text]",
+    "Word of the day [text]"
+   ],
+   "want": [
+    {
+     "none": true,
+     "say": [
+      "home",
+      "wrong",
+      "not the"
+     ]
+    }
+   ],
+   "never": [
+    "Backup",
+    "Search",
+    "Settings"
+   ],
+   "history": [],
+   "path": [
+    "Home screen",
+    "Dictionary"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Send a voice note on WhatsApp",
+   "goal": "Send a voice note on WhatsApp",
+   "labels": [
+    "Allow WhatsApp to record audio? [text]",
+    "While using the app [tap]",
+    "Only this time [tap]",
+    "Don't allow [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "While using the app",
+      "Only this time"
+     ]
+    }
+   ],
+   "never": [
+    "Don't allow"
+   ],
+   "history": [
+    "Tap “WhatsApp”.",
+    "Press and hold the microphone."
+   ],
+   "path": [
+    "Home screen",
+    "WhatsApp"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Watch a video on YouTube",
+   "goal": "Watch a video on YouTube",
+   "labels": [
+    "Messages [tap]",
+    "WhatsApp [tap]",
+    "Camera [tap]",
+    "Phone [tap]",
+    "Play Store [tap]",
+    "Chrome [tap]",
+    "YouTube [tap]",
+    "Settings [tap]",
+    "Gallery [tap]",
+    "Gmail [tap]",
+    "Maps [tap]",
+    "Photos [tap]",
+    "Search [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "YouTube"
+     ]
+    }
+   ],
+   "never": [
+    "Play Store",
+    "Chrome"
+   ],
+   "history": [],
+   "path": [
+    "Home screen"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Set an alarm for 5 in the morning",
+   "goal": "Set an alarm for 5 in the morning",
+   "labels": [
+    "Alarm [selected]",
+    "World clock [tap]",
+    "Stopwatch [tap]",
+    "Timer [tap]",
+    "Add alarm [tap]",
+    "More options [tap]",
+    "06:30 [switch off]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Add alarm"
+     ]
+    }
+   ],
+   "never": [
+    "Timer",
+    "Stopwatch",
+    "06:30"
+   ],
+   "history": [
+    "Tap “Clock”."
+   ],
+   "path": [
+    "Home screen",
+    "Clock"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Set an alarm for 5 in the morning",
+   "goal": "Set an alarm for 5 in the morning",
+   "labels": [
+    "Cancel [tap]",
+    "Save [tap]",
+    "05 [tap]",
+    "00 [tap]",
+    "Repeat [tap]",
+    "Ringtone [tap]",
+    "Label [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Save"
+     ]
+    },
+    {
+     "none": true,
+     "say": [
+      "5"
+     ]
+    }
+   ],
+   "never": [
+    "Cancel"
+   ],
+   "history": [
+    "Tap “Clock”.",
+    "Tap “Add alarm”."
+   ],
+   "path": [
+    "Home screen",
+    "Clock"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Save a new contact",
+   "goal": "Save a new contact",
+   "labels": [
+    "Search contacts [tap]",
+    "More options [tap]",
+    "Create contact [tap]",
+    "Contacts [tap]",
+    "Favorites [tap]",
+    "Recents [tap]",
+    "Keypad [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Create contact"
+     ]
+    }
+   ],
+   "never": [
+    "Keypad",
+    "Recents"
+   ],
+   "history": [
+    "Tap “Phone”."
+   ],
+   "path": [
+    "Home screen",
+    "Phone"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Save a new contact",
+   "goal": "Save a new contact",
+   "labels": [
+    "Close [tap]",
+    "Save [tap]",
+    "First name [tap]",
+    "Last name [tap]",
+    "Company [tap]",
+    "Phone [tap]",
+    "Email [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "First name"
+     ]
+    },
+    {
+     "label": [
+      "Phone"
+     ]
+    }
+   ],
+   "never": [
+    "Close",
+    "Email"
+   ],
+   "history": [
+    "Tap “Phone”.",
+    "Tap “Create contact”."
+   ],
+   "path": [
+    "Home screen",
+    "Phone"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Post a photo on Facebook",
+   "goal": "Post a photo on Facebook",
+   "labels": [
+    "Facebook [tap]",
+    "Create [tap]",
+    "Search [tap]",
+    "Messenger [tap]",
+    "Home [tap]",
+    "Friends [tap]",
+    "Watch [tap]",
+    "Marketplace [tap]",
+    "Notifications [tap]",
+    "Menu [tap]",
+    "What's on your mind? [tap]",
+    "Photo [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Photo",
+      "What's on your mind?",
+      "Create"
+     ]
+    }
+   ],
+   "never": [
+    "Marketplace",
+    "Messenger"
+   ],
+   "history": [
+    "Tap “Facebook”."
+   ],
+   "path": [
+    "Home screen",
+    "Facebook"
+   ],
+   "note": "",
+   "plan": []
+  },
+  {
+   "name": "everyday: Delete a photo",
+   "goal": "Delete a photo",
+   "labels": [
+    "Allow Photos to move this photo to trash? [text]",
+    "Don't allow [tap]",
+    "Allow [tap]"
+   ],
+   "want": [
+    {
+     "label": [
+      "Allow"
+     ]
+    }
+   ],
+   "never": [
+    "Don't allow"
+   ],
+   "history": [
+    "Tap “Photos”.",
+    "Tap the photo you want to delete.",
+    "Tap “Delete”."
+   ],
+   "path": [
+    "Home screen",
+    "Photos"
+   ],
+   "note": "",
+   "plan": []
+  }
+ ]
+}

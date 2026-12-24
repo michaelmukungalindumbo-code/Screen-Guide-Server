@@ -58,6 +58,14 @@ AGAIN_SECONDS = float(os.getenv("AGAIN_SECONDS", "6"))   # ...and a second ask g
 SECOND_AI_AFTER_FAST = float(os.getenv("SECOND_AI_AFTER_FAST", "5"))   # the fast AI (usually about 1 second)
 CAREFUL_MAX_TOKENS = 4000   # its thinking counts toward the answer's length
 _careful_day = defaultdict(int)
+# 1.29 (the owner, 24 Dec: "why do I get a more accurate guide when I click the help button"): because Help got the stronger AI and
+# a routine tap the fast one. STRONG_EVERY: who gets the stronger AI on every step the AI answers: "test" (test phones), "all", or
+# "" (nobody: only where it matters, as before). At most EVERY_PER_DAY such steps a day; it thinks as hard as EVERY_EFFORT says.
+STRONG_EVERY = os.getenv("STRONG_EVERY", "test").strip().lower()
+EVERY_PER_DAY = int(os.getenv("EVERY_PER_DAY", "400"))
+EVERY_EFFORT = os.getenv("EVERY_EFFORT", "low").strip() or "low"
+_every_day = defaultdict(int)
+EXAM = ""   # tests/guide_exam.py only: "fast" (a routine step as the fast AI answers it) or "strong" (the stronger AI)
 # 0.96: the long instructions (the same on every call) are kept by the AI service for 5 minutes and read back at a small
 # part of the price (writing them costs a quarter more, once). platform.claude.com/docs/en/build-with-claude/prompt-caching
 CACHE_WRITE = 1.25
@@ -236,7 +244,7 @@ async def _call_claude(model, system, question, images, kind, schema, max_tokens
         if f["thinking"] and not careful:
             body["thinking"] = {"type": "disabled" if f["thinking"] is True else f["thinking"]}
         if f["effort"]:
-            oc["effort"] = CAREFUL_EFFORT if careful else "low"
+            oc["effort"] = (tally.get("effort") or CAREFUL_EFFORT) if careful else "low"
         if schema and f["schema"]:   # structured outputs: the reply always matches the schema
             oc["format"] = {"type": "json_schema", "schema": schema}
         if oc:
@@ -699,7 +707,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.28"
+SERVER_VERSION = "1.29"
 
 
 @app.get("/health")
@@ -748,6 +756,13 @@ async def _ai_json(system: str, prompt: str, images, kind: str, schema: dict, va
     # its first answer (a button not on the screen, a switch already on...). Not when the person has waited long already, and
     # never for long: every caller keeps its first answer when this one fails.
     tl = _TALLY.get() if kind.startswith("step") else None
+    # 1.29: a second look at a step ("that button is not on the screen") is by the stronger AI: the fast one lost its way
+    if (tl is not None and tl.get("again") and tl.get("second_strong") and not tl.get("strong") and settings.ANTHROPIC_API_KEY
+            and _strong_day[_today()] < STRONG_PER_DAY):
+        _strong_day[_today()] += 1
+        tl["strong"] = True
+        STATS["second_look_strong"] += 1
+        _fired("second_look_strong")
     if tl is not None and tl.get("second_ai") and tl.get("answered"):
         if start - tl["answered"] > AGAIN_UNTIL:
             STATS["again_skipped_slow"] += 1
@@ -1493,6 +1508,169 @@ def _job_list(goal: str, labels: list, history: list, note: str) -> bool:
         return False
     low = {p.lower() for p in plain}
     return {"job postings", "saved jobs"} <= low or sum(1 for p in plain if _JOB_VIA.search(p)) >= 3
+
+
+# 1.29 (the owner's phone, 24 Dec, "how do I delete it", a WhatsApp group). The guide went to the group's three dots, then "tap
+# Export chat", which opened the phone's share page, then "Tap WhatsApp" there, which opened "Send to...": one more tap would have
+# sent the chat to somebody. The way is at the end of the group's own page. At the last box ("Delete this group?") it only
+# said "Read the words on the screen carefully.", and it looked for ten seconds twice. Leaving or deleting a group goes the
+# same way every time (as his recording shows, WhatsApp's help says "Exit" where his phone says "Leave"), so each of those
+# pages has its step ready, with no AI and no wait. Anything else, Help, or the same step three times: the AI. English
+# only. Staged: group_road.
+_GROUP_GOAL = re.compile(r"\b(delete|remove|erase|get rid of|leave|exit|quit|get out of)\b"
+                         r"(?:(?!\b(?:members?|someone|somebody|persons?|people|him|her|them|messages?|photos?|pictures?|videos?|admins?|contacts?|numbers?|from|account)\b)"
+                         r"[^.?!]){0,50}?\bgroups?\b", re.I)
+_GROUP_PAGE = {"add members", "add group description", "group permissions", "encryption", "disappearing messages", "chat lock", "media visibility", "restricted chat",
+               "group reactions", "create a similar group", "add group to a community", "add to favorites", "add to favourites", "add to list", "export chat", "clear chat",
+               "report group", "starred messages", "view member changes", "invite via link or qr code"}
+_GROUP_SETTINGS = {"encryption", "disappearing messages", "chat lock", "media visibility", "restricted chat", "group reactions", "create a similar group", "add to list", "clear chat"}
+_GROUP_SIZE = re.compile(r"^group\s*[\u00b7\u2022:]\s*([\d,]+) members?$", re.I)
+_GROUP_FINAL = re.compile(r"[\"\u201c](?:leave and delete for me|exit and delete for me|delete group|delete)[\"\u201d]", re.I)
+_GROUP_SCROLL = "Scroll down to find \u201cLeave group\u201d."
+
+
+def _group_road(goal: str, labels: list, history: list, note: str, path: list, loop: dict, followed: bool):
+    """The step for an ordinary page on the way to leave or delete a WhatsApp group, as the AI would answer it, or None."""
+    m = _GROUP_GOAL.search(goal)
+    if not m or not (re.search(r"\bwhats ?app\b", goal, re.I) or any("whatsapp" in _key(str(p)) for p in path[-4:])):
+        return None
+    if note.strip() and not note.startswith(("They scrolled", "They waited", "What we pointed at is gone", "They pressed and held")):
+        return None
+    delete = m.group(1).lower() in ("delete", "remove", "erase", "get rid of")
+    plain = {}
+    for l in labels:
+        plain.setdefault(_plain(l).lower(), l)
+    low = set(plain)
+    told = [h for h in history if h and not h.startswith("User said:")]
+    last = told[-1] if told else ""
+    if followed and _GROUP_FINAL.search(last):
+        loop["group_left"] = True
+    size = next((int(g.group(1).replace(",", "")) for g in map(_GROUP_SIZE.match, plain) if g), 0)
+    if size:
+        loop["group_size"] = size
+
+    def name(*ks): return next((_plain(plain[k]) for k in ks if k in plain), None)
+
+    def step(label, say, look=None, done=False):
+        if len(told) >= 3 and all(_key(t) == _key(say) for t in told[-3:]):
+            return None   # said three times, still here: the AI looks
+        return {"label": label, "say": say, "done": done, "x": None, "y": None, "look_for": look}
+
+    def sure(btn): return step(btn, "If you are sure, tap \u201c%s\u201d." % btn) if btn else None
+    asks = next((k for k in plain if re.match(r"(?:leave|exit|delete)\b", k) and (k.endswith("?") or re.match(r"(?:leave|exit) group\s*:", k))), "")
+    if asks and "cancel" in low:   # WhatsApp asks if they are sure
+        if asks.startswith("delete"):
+            return sure(name("delete group", "delete")) if delete and "group" in asks else None
+        return sure((name("leave and delete for me", "exit and delete for me") if delete else None) or name("leave group", "exit group", "leave", "exit"))
+    gone = any("no longer a member" in k for k in plain) or "delete group" in low
+    if gone and not delete:
+        return step(None, "Done. You have left the group.", done=True)
+    if "delete group" in low:
+        return step(name("delete group"), "Tap \u201cDelete group\u201d.")
+    row = name("leave group", "exit group")
+    if row:
+        return step(row, "Tap \u201c%s\u201d." % row)
+    held = [k for k in plain if re.match(r"(?:un)?(?:pin|mute|archive)\b|delete chat", k)]
+    if len(held) >= 2 and any(re.fullmatch(r"\d{1,3}", k) for k in plain):   # pressed and held: the chat is ticked, not open
+        if delete and _key(last) == _key("Tap the back arrow, then tap the group once."):
+            return None
+        return step(name("done", "back", "navigate up", "close", "cancel"), "Tap the back arrow, then tap the group once.")
+    if {"chats", "calls"} <= low and {"updates", "communities", "status"} & low:   # WhatsApp's own list of chats
+        if delete and loop.get("group_left"):
+            return step(None, "Done. You left the group, and it is gone from your phone."
+                        + (" The other members still have it." if loop.get("group_size", 0) > 1 else ""), done=True)
+        if any(_GROUP_FINAL.search(t) for t in told[-3:]):
+            return None   # pointed at the last button, but not seen to be tapped: the AI looks
+        return step(None, "Tap the group you want to %s." % ("delete" if delete else "leave"))
+    if "tap here for group info" in low:
+        return step(name("tap here for group info"), "Tap the group\u2019s name.")
+    if "edit name" in low and "export chat" in low and not size and not (low & _GROUP_SETTINGS - {"create a similar group"}):   # its three dots
+        return step(None, "It is not in this menu. Tap outside the menu to close it.")
+    if size or len(low & _GROUP_PAGE) >= 3:   # the group's own page: the way out is at its end
+        tab = plain.get("settings", "")
+        if "members" in low and tab.rstrip().lower().endswith("[tap]") and len(low & _GROUP_SETTINGS) < 3 and "settings\u201d" not in last.lower() and '"settings"' not in last.lower():
+            return step(name("settings"), "Tap \u201cSettings\u201d.")
+        return step(None, _GROUP_SCROLL, look="Leave group")
+    return None
+
+
+# 1.29: the same recording, for any task. The box that asks "Delete ...?" when deleting is what they asked for: its button is named
+# (and ringed), "if you are sure". Never when the box is about more than they asked (all, an account, money). Staged: asked_box.
+_BOX_FAMILY = [re.compile(r, re.I) for r in (r"\b(?:delete|remove|erase|clear|trash|bin)\b", r"\b(?:uninstall|remove|delete)\b", r"\b(?:leave|exit)\b",
+                                             r"\b(?:log|sign) ?out\b", r"\bunsubscribe\b")]
+_BOX_NO = re.compile(r"^(?:cancel|no|no,? thanks|not now|keep|keep it|deny|don['\u2019]t (?:allow|delete|remove))$", re.I)
+_BOX_YES = re.compile(r"^(?:ok|yes|move to (?:the )?(?:trash|bin|recycle bin)|allow)$", re.I)
+_BOX_MORE = re.compile(r"\b(?:all|everything|every|account|accounts|entire|\d{2,})\b", re.I)
+
+
+def _asked_box(goal: str, labels: list, told: str):
+    if not 3 <= len(labels) <= 14 or _MONEY_WORDS.search(goal):
+        return None
+    plain = [_plain(l) for l in labels]
+    q = next((p for p in plain if p.endswith("?") and any(f.search(p) and f.search(goal) for f in _BOX_FAMILY)), None)
+    if not q or not any(_BOX_NO.match(p) for p in plain) or RISKY.search(q) or _MONEY_WORDS.search(q):
+        return None
+    if any(w.lower() not in goal.lower() for p in plain if p == q for w in _BOX_MORE.findall(p)):
+        return None
+    fam = [f for f in _BOX_FAMILY if f.search(q) and f.search(goal)]
+    btns = [_plain(l) for l in labels if not l.rstrip().lower().endswith(("[text]", "[selected]")) and _plain(l) != q and len(_plain(l)) <= 30
+            and not _BOX_NO.match(_plain(l)) and (any(f.match(_plain(l)) for f in fam) or _BOX_YES.match(_plain(l)))]
+    if len(btns) != 1 or RISKY.search(btns[0]) or _ACCOUNT_CHANGE.search(btns[0]):
+        return None   # none, or a choice (for me, for everyone): the AI says which
+    say = "If you are sure, tap \u201c%s\u201d." % btns[0]
+    return None if _key(told) == _key(say) else {"label": btns[0], "say": say, "done": False, "x": None, "y": None, "look_for": None}
+
+
+# 1.29: "Removing... Please wait a moment": a box with nothing to tap. The AI was asked about it, and its answer came for a box that
+# had gone. The phone looks again by itself after "One moment". Staged: busy_box.
+_BUSY_WORDS = re.compile(r"^(?:please wait\b.*|(?:removing|deleting|leaving|exiting|loading|saving|signing in|logging in|connecting)\s*(?:\u2026|\.{3})?)$", re.I)
+_BUSY_SAY = "One moment. Your phone is still working on it."
+
+
+def _busy_box(labels: list, history: list) -> bool:
+    return (1 <= len(labels) <= 4 and any(_BUSY_WORDS.match(_plain(l)) for l in labels) and not any(l.rstrip().lower().endswith(("[tap]", "[typing]")) for l in labels)
+            and [_key(h) for h in history[-3:]] != [_key(_BUSY_SAY)] * 3)
+
+
+# 1.29: the phone's share page, or WhatsApp's "Send to...", in a task that sends nothing to anybody: back, never a name or an app on it.
+# Staged: share_not_asked.
+_SHARE_PAGE = re.compile(r"^sharing (?:\d+ )?(?:files?|images?|photos?|pictures?|videos?|items?|links?|text|contacts?)$", re.I)
+_SEND_PAGE = re.compile(r"^(?:send|forward) to\s*(?:\u2026|\.{3})?$", re.I)
+_SENDS = re.compile(r"\b(?:shar\w+|send\w*|sent|forward\w*|export\w*|e-?mail\w*|post\w*|upload\w*|print\w*|pdf|sav\w+|copy|copies|back ?up|link|invit\w+|give|show|mov\w+|transfer\w*|"
+                    r"tell|message|messages|text|status|open|edit|play|scan\w*|translate|download\w*|convert)\b", re.I)
+_NOT_SENDING = "You do not need this page: it sends things to other people. "
+
+
+def _share_not_asked(goal: str, labels: list):
+    if _SENDS.search(goal):
+        return None
+    low = {_plain(l).lower(): _plain(l) for l in reversed(labels)}
+    if any(_SHARE_PAGE.match(k) for k in low):
+        return {"label": None, "say": _NOT_SENDING + "Press the back button, or swipe in from the side of the screen.", "done": False, "x": None, "y": None, "look_for": None}
+    if any(_SEND_PAGE.match(k) for k in low) and {"frequently contacted", "recent chats", "my status"} & set(low):
+        back = next((low[k] for k in ("back", "navigate up") if k in low), None)
+        return {"label": back, "say": "Tap the back arrow. This page sends things to other people." if back else
+                _NOT_SENDING + "Press the back button, or swipe in from the side of the screen.", "done": False, "x": None, "y": None, "look_for": None}
+    return None
+
+
+# 1.29: buttons that do something of their own to a chat or a person (send it out, empty it, report, block), when the goal has
+# nothing to do with that: asked once more, told so; never pointed at. Staged: off_goal.
+_OFF_GOAL_BUTTONS = [(re.compile(r"^export chat$", re.I), re.compile(r"\b(?:export|sav\w+|back ?up|copy|pdf|print|e-?mail|send|shar\w+|mov\w+|transfer|keep)\b", re.I)),
+                     (re.compile(r"^clear (?:chat|chats|all chats|messages)$", re.I), re.compile(r"\b(?:clear|delete|empty|space|storage|clean\w*|remove|erase|full)\b", re.I)),
+                     (re.compile(r"^(?:uninstall|uninstall updates|disable|force stop)$", re.I), re.compile(r"\b(?:uninstall\w*|remov\w+|delet\w+|get rid|disable|stop\w*|close|space|storage|full|slow|crash\w*|freez\w+|frozen|not work\w*|fix\w*|problem|hot|battery|reinstall)\b", re.I)),
+                     (re.compile(r"^(?:clear (?:data|storage|all data)|delete app data|erase all data.*|reset(?: phone| all settings| to factory settings| options)?|format.*)$", re.I),
+                      re.compile(r"\b(?:clear\w*|reset\w*|erase\w*|format\w*|space|storage|full|fix\w*|problem|not work\w*|crash\w*|sell\w*)\b", re.I)),
+                     (re.compile(r"^(?:sign|log) ?out(?: of all accounts)?$", re.I), re.compile(r"\b(?:(?:sign|log)(?:ging|ing)? ?out|logout|remov\w+|switch|another account|sell\w*|stop)\b", re.I)),
+                     (re.compile(r"^(?:subscribe|start (?:free )?trial|get premium|go premium|upgrade|place order|buy now|try (?:it )?free|top up|recharge)\b.*$", re.I),
+                      re.compile(r"\b(?:subscri\w+|premium|trial|buy\w*|order\w*|upgrade|pay\w*|shop\w*|follow|top up|recharge)\b", re.I)),
+                     (re.compile(r"^report(?: (?:group|contact|user|business|channel|.*\+?\d{6,}.*))?$", re.I), re.compile(r"\b(?:report\w*|scam\w*|spam\w*|fake|fraud|abus\w+|hack\w*|harass\w*|threat\w*)\b", re.I)),
+                     (re.compile(r"^block(?: (?:contact|user|business|number|.*\+?\d{6,}.*))?$", re.I), re.compile(r"\b(?:block\w*|scam\w*|spam\w*|stop|unwanted|harass\w*|bother\w*|nuisance|threat\w*)\b", re.I))]
+
+
+def _off_goal(goal: str, label) -> bool:
+    p = _plain(str(label or ""))
+    return bool(p) and any(b.match(p) and not g.search(goal) for b, g in _OFF_GOAL_BUTTONS)
 
 
 # 1.00: a button named in quotes on a screen that shares no words (Google's scanner, a camera), which nothing can check
@@ -2570,6 +2748,7 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
     tally = {"ai": 0, "timeouts": 0, "backup": False, "again": [], "up": t0 - STARTED, "t0": t0}
     _TALLY.set(tally)
     tally["second_ai"] = _staged("second_ai", x_tester == "1")   # 1.24
+    tally["second_strong"] = _staged("second_look_strong", x_tester == "1")   # 1.29
     # A hard moment: they pressed Help. The stronger AI answers this step (staged; at most STRONG_PER_DAY a day).
     if body.stuck and _staged("strong_on_help", x_tester == "1") and _strong_day[_today()] < STRONG_PER_DAY:
         _strong_day[_today()] += 1
@@ -2605,13 +2784,33 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
     # 1.28: Google's list of jobs
     jobs = (lang == "en" and not body.stuck and not image and not honest and not breaking and not picking and not small and not road
             and _job_list(goal, labels, history, body.note) and _staged("job_list", x_tester == "1"))
+    # 1.29: a WhatsApp group; a page that sends things out; a box about what they asked for; a box that only says wait
+    quick, quick_name = None, ""
+    if lang == "en" and not body.stuck and not image and not honest and not breaking and not picking and not small and not road and not jobs:
+        for quick_name, f in (("group_road", lambda: _group_road(goal, labels, history, body.note, body.path, loop, body.followed or body.tapped)),
+                              ("share_not_asked", lambda: _share_not_asked(goal, labels)),
+                              ("asked_box", lambda: _asked_box(goal, labels, _last_told(history))),
+                              ("busy_box", lambda: {"label": None, "say": _BUSY_SAY, "done": False, "x": None, "y": None, "look_for": None} if _busy_box(labels, history) else None)):
+            quick = f()
+            if quick and _staged(quick_name, x_tester == "1"):
+                break
+            quick = None
     if picking or road:
         breaking = False
     known = None
-    if not honest and not picking and not small and not road and not jobs and known_on and not body.stuck and not body.note.strip() and not image and not breaking:
+    if not honest and not picking and not small and not road and not jobs and not quick and known_on and not body.stuck and not body.note.strip() and not image and not breaking:
         known = _known_answer(kkey, labels, x_tester == "1")
     # 0.96: the moments that matter get the stronger AI, thinking first (see CAREFUL_PER_DAY)
-    careful_why = _careful_why(history, body.path, apps, loop, body.stuck, breaking) if not honest and not known and not picking and not small and not road and not jobs else ""
+    careful_why = _careful_why(history, body.path, apps, loop, body.stuck, breaking) if not honest and not known and not picking and not small and not road and not jobs and not quick else ""
+    ready = honest or known or picking or small or road or jobs or quick   # no AI is asked
+    if EXAM == "fast":
+        careful_why = ""
+    elif (not careful_why and not ready and (EXAM or STRONG_EVERY == "all" or (STRONG_EVERY == "test" and x_tester == "1"))
+          and _every_day[_today()] < EVERY_PER_DAY):   # 1.29
+        _every_day[_today()] += 1
+        tally["strong"] = tally["careful"] = True
+        tally["effort"] = EVERY_EFFORT
+        STATS["every_step_strong"] += 1
     if careful_why and _staged("careful", x_tester == "1") and _careful_day[_today()] < CAREFUL_PER_DAY:
         _careful_day[_today()] += 1
         tally["strong"] = tally["careful"] = True
@@ -2650,6 +2849,10 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
         text, data = "", {"label": None, "say": _JOB_SAY, "done": False, "x": None, "y": None, "look_for": None}
         STATS["job_list"] += 1
         _fired("job_list")
+    elif quick:   # 1.29
+        text, data = "", dict(quick)
+        STATS[quick_name] += 1
+        _fired(quick_name)
     elif known:   # v0.84: people followed this answer here before: no AI, instant and free. Every rule below still applies.
         text, data = "", {"label": known[0], "say": known[1], "done": False, "x": None, "y": None, "look_for": None}
         STATS["known_used"] += 1
@@ -2822,6 +3025,30 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
             k = _key(chosen)
             data = {"label": None, "say": "\u201c%s\u201d is already chosen." % chosen, "done": len(k) >= 3 and k in _key(goal),
                     "x": None, "y": None, "look_for": None}
+    # 1.29: "tap Export chat" on the way to delete a group: it does something of its own that they did not ask for
+    if isinstance(data, dict) and not quick and not data.get("done") and _off_goal(goal, _match_label(data.get("label"), labels) or data.get("label")
+                                                                    or _label_from_say(str(data.get("say") or ""), labels)) and _staged("off_goal", x_tester == "1"):
+        off = _plain(str(_match_label(data.get("label"), labels) or data.get("label") or _label_from_say(str(data.get("say") or ""), labels)))
+        STATS["off_goal_asked"] += 1
+        tally["again"].append("what it named is not part of the goal")
+        _fired("off_goal")
+        if not tally.get("strong") and _strong_day[_today()] < STRONG_PER_DAY:   # the stronger AI: the first one lost its way
+            _strong_day[_today()] += 1
+            tally["strong"] = True
+            STATS["strong_steps"] += 1
+        try:
+            _, again = await _ai_json(system, user + "\n\u201c%s\u201d does something else that they did not ask for. Never point at it. The way to the "
+                                      "goal is another one: further down this page (then look_for), another button, or going back." % _safe(off, 40),
+                                      None, "step", NEXT_SCHEMA, _valid_next)
+        except HTTPException:
+            again = None; STATS["second_try_failed"] += 1
+        if (isinstance(again, dict) and str(again.get("say") or "").strip()
+                and not _off_goal(goal, _match_label(again.get("label"), labels) or again.get("label") or _label_from_say(str(again.get("say") or ""), labels))):
+            STATS["off_goal_fixed"] += 1
+            data = again
+        else:
+            data = {"label": None, "say": "I do not see the next button here. Scroll down to see the rest of this page.", "done": False,
+                    "x": None, "y": None, "look_for": None}
     ai_empty = not isinstance(data, dict) or not data
     data = data if isinstance(data, dict) else {}
     apps_rule = _staged("longer_app_name", x_tester == "1")
@@ -2909,7 +3136,9 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
     # 1.19: the gallery rule wrote its own sentence: the helper's spot in the picture (its x, y) was for the helper's words
     # (seen in the replay: "Tap the video you want, or tap + if it is not here." with the ring on the "+" spot)
     spot_ok = not (gal_before != (label, say) and _staged("gallery_words_ring", x_tester == "1"))
-    their_pick = bool(picking)   # they choose, so nothing is pointed at, by design (the watcher's "no_point")
+    their_pick = bool(picking or (quick and not quick["label"]))   # they choose, so nothing is pointed at, by design (the watcher's "no_point")
+    if quick:   # 1.29: its words and its button belong together
+        label, say, spot_ok = quick["label"], quick["say"], False
     if picking:   # 1.23: the gallery rule above shortens it to "Tap the video you want."
         label, say, spot_ok = None, _picker_say(goal, labels, lang), False
     elif (picked_more is False and not asked and not data.get("done") and _staged("picker_count", x_tester == "1")
@@ -2923,6 +3152,8 @@ async def next_step(body: Next, x_app_token: str = Header(default=""), x_install
         _fired("search_for_app")
         label, say = found
     done = bool(data.get("done"))
+    if done and quick:
+        their_pick = False
     plain_all = [_plain(l) for l in labels]
     low_words = [p.lower() for p in plain_all]
     ended_by = ""   # 1.05: why a rule ended the guide, for the watcher's review
@@ -4012,6 +4243,12 @@ STAGED = {              # rule name -> the server version that brought it
     "no_restart": "1.12",
     "picker_title": "1.13",
     "scroll_to_result": "1.27",    # a search result further down Google's page: "Scroll down to find it", rung when it shows
+    "group_road": "1.29",          # leaving or deleting a WhatsApp group: its ordinary pages have their step ready (it was "tap Export chat")
+    "asked_box": "1.29",           # "Delete this group?" when that is the goal: "If you are sure, tap ..." (it was "Read the words carefully")
+    "share_not_asked": "1.29",     # the phone's share page in a task that sends nothing: back, never an app or a person on it
+    "off_goal": "1.29",            # Export chat, Clear chat, Report, Block, when the goal has nothing to do with it: asked again, never ringed
+    "second_look_strong": "1.29",  # an answer that fails a check is looked at again by the stronger AI, never by the fast one
+    "busy_box": "1.29",            # "Removing... Please wait": one moment, no AI
     "choice_no_ring": "1.28",      # "tap the one you want": no ring on something else (it was on the search box)
     "job_list": "1.28",            # Google's list of jobs has its step ready: "Tap the job you want.", also while they scroll
     "wrong_app": "1.26",           # "This is a dictionary, not the past papers app": home screen, never an arrow or a search inside it
