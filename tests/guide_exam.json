@@ -3661,11 +3661,11 @@
     "Video call [tap]",
     "More options [tap]",
     "You created this group [text]",
-    "Group · Only you [text]",
     "Add members [tap]",
     "Invite via link or QR code [tap]",
     "Message [tap]",
-    "Voice message [tap]"
+    "Voice message [tap]",
+    "Good morning everyone [text]"
    ],
    "want": [
     {

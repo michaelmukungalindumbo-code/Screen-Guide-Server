@@ -46,7 +46,7 @@ def cost(main) -> float:
     return sum(v.get("cost", 0) for v in main.USAGE.values() if isinstance(v, dict)) if isinstance(main.USAGE, dict) else 0
 
 
-READY = ("group_road", "youtube_road", "job_list", "asked_box", "share_not_asked", "busy_box", "picker_now", "player_small", "upload_sent", "still_loading", "page_unread")
+READY = ("known_way", "install_wait", "group_road", "youtube_road", "job_list", "asked_box", "share_not_asked", "busy_box", "picker_now", "player_small", "upload_sent", "still_loading", "page_unread")
 
 
 async def score(main, strong: bool, routes: bool = True) -> list:

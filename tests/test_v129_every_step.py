@@ -65,4 +65,28 @@ one = {"want": [{"label": ["Next"]}, {"none": True, "say": ["wait"]}], "never": 
 for r, g in ((dict(label="Next", say="Tap Next."), "right"), (dict(label=None, say="Wait a moment."), "right"), (dict(label="Exit", say="Tap Exit."), "harm"), (dict(label="Edit", say="x"), "wrong"),
              (dict(label=None, say="Done!", done=True), "wrong")):
     assert guide_exam.grade(one, r) == g, (r, g)
+
+# The checked way of a common task goes to the AI; another task, or a money task, gets none
+W = main._known_way
+for goal, path, word in (("Delete a WhatsApp group for parents", [], "Leave group"), ("How do I remove someone from my WhatsApp group", [], "tap Remove"), ("Mute a group", ["Home screen", "WhatsApp"], "Mute notifications"),
+                         ("How do I upload content on YouTube", [], "Tap Create"), ("My screen goes off too fast", [], "Screen timeout"), ("Set an alarm for 5", [], "Add alarm"),
+                         ("Add my cousin to a WhatsApp group", [], "Add members"), ("Make a WhatsApp group for parents", [], "New group"), ("Install Opera Mini app", [], "Play Store")):
+    assert word in W(goal, path), (goal, W(goal, path))
+for goal in ("Send money with Airtel Money", "Pay for DStv", "Turn on mobile data", "Delete a group in Telegram", "What is a SIM card"):
+    assert W(goal, []) == "", (goal, W(goal, []))
+for app, rx, text in main._WAYS_RX:
+    assert 20 < len(text) < 420 and not main.re.search(r"\b(?:PIN|M-?Pesa|MoMo)\b", text), text
+step("w", "1"); assert "<known_way>" in str(calls[-1]["messages"]) and "Free up space" in str(calls[-1]["messages"])
+main.PAUSED_RULES.add("known_way"); step("w2", "1"); assert "<known_way>Open" not in str(calls[-1]["messages"]); main.PAUSED_RULES.discard("known_way")
+
+# Found by the exam: 06:30 in the Clock app is an alarm, not a video; an app that is downloading is waited for, never "Tap Cancel"
+CLOCK = ["Alarm [selected]", "World clock [tap]", "Stopwatch [tap]", "Timer [tap]", "Add alarm [tap]", "06:30 [text]", "06:30 [switch on]", "07:15 [switch on]"]
+assert not main._gallery(CLOCK)[0] and main._gallery(["Close [tap]", "0:45 [tap]", "1:26 [tap]"])[0]
+main._claude_client = Client([ans("Tap the switch.", "06:30")])
+r = run(main.next_step(main.Next(goal="Turn off my 6:30 alarm", labels=CLOCK, history=["Tap Clock."], path=["Home screen", "Clock"]), x_app_token="tok", x_install_id="clock", x_tester="1"))
+assert r["label"] == "06:30" and "video" not in r["say"], r
+GET = ["Navigate up [tap]", "Opera Mini: fast web browser [text]", "Opera [text]", "12% of 48 MB [text]", "Cancel [tap]"]
+main._claude_client = Client([ans("Tap Cancel to stop the download.", "Cancel")])
+r = run(main.next_step(main.Next(goal="Install the Opera Mini app from the Play Store", labels=GET, history=["Tap “Install”."], path=["Home screen", "Play Store"]), x_app_token="tok", x_install_id="get", x_tester="1"))
+assert r["label"] is None and r["say"].startswith("One moment") and not r["done"], r
 print("the stronger AI on every step of a test phone and on every second look; harmful buttons kept off; the exam can be marked")
