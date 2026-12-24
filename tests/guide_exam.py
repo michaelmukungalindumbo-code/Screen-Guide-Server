@@ -46,19 +46,26 @@ def cost(main) -> float:
     return sum(v.get("cost", 0) for v in main.USAGE.values() if isinstance(v, dict)) if isinstance(main.USAGE, dict) else 0
 
 
-async def score(main, strong: bool) -> list:
+READY = ("group_road", "youtube_road", "job_list", "asked_box", "share_not_asked", "busy_box", "picker_now", "player_small", "upload_sent", "still_loading", "page_unread")
+
+
+async def score(main, strong: bool, routes: bool = True) -> list:
     for v in set(main.STAGED.values()):
         main._launch["live"][v] = time.time() - 25 * 3600   # everyone has every rule
     main.EXAM = "strong" if strong else "fast"
     main.STRONG_PER_DAY = main.CAREFUL_PER_DAY = main.EVERY_PER_DAY = 10 ** 6
     before, out = cost(main), []
+    for r in READY:   # without the ready steps: how good is the AI on a task nobody wrote a route for?
+        (main.PAUSED_RULES.discard if routes else main.PAUSED_RULES.add)(r)
     for k in range(0, len(CASES), 6):
         out += await asyncio.gather(*(one(main, k + j, c, strong) for j, c in enumerate(CASES[k:k + 6])))
     main.EXAM = ""
     right = sum(r["grade"] == "right" for r in out); harm = sum(r["grade"] == "harm" for r in out)
     s = sorted(r["secs"] for r in out)
-    print("EXAM %s: %d of %d right (%.0f%%), %d harmful. Half answered within %.1f s, 9 of 10 within %.1f s. Cost US$%.3f"
-          % ("stronger AI" if strong else "fast AI", right, len(out), 100 * right / len(out), harm, s[len(s) // 2], s[int(len(s) * .9)], cost(main) - before))
+    for r in READY:
+        main.PAUSED_RULES.discard(r)
+    print("EXAM %s%s: %d of %d right (%.0f%%), %d harmful. Half answered within %.1f s, 9 of 10 within %.1f s. Cost US$%.3f"
+          % ("stronger AI" if strong else "fast AI", "" if routes else ", no fixed routes", right, len(out), 100 * right / len(out), harm, s[len(s) // 2], s[int(len(s) * .9)], cost(main) - before))
     for c, r in zip(CASES, out):
         if r["grade"] != "right":
             print("  %-5s %s | %s | rang: %s | look: %s | done: %s | said: %s" % (r["grade"].upper(), c["name"][:70], (c["history"] or ["(first step)"])[-1][:40], r.get("label"), r.get("look_for"), r.get("done"), str(r.get("say"))[:110]))
@@ -71,6 +78,8 @@ async def exam(main) -> int:
     if last.get("server") == main.SERVER_VERSION and not os.getenv("EXAM_AGAIN"):
         print("The guide exam was passed for server %s: %s of %s." % (last["server"], last.get("strong"), last.get("of")))
         return 0
+    await score(main, False, False)
+    await score(main, True, False)
     fast = await score(main, False)
     strong = await score(main, True)
     n = sum(r["grade"] == "right" for r in strong); harm = sum(r["grade"] == "harm" for r in strong)
