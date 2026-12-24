@@ -2,8 +2,9 @@
 # in circles"). The other tests use a pretend AI, so nobody knew how often the real one picks the right button until he found out
 # on his phone. Every case in tests/guide_exam.json is a screen, a goal and the right next tap; the real AI answers through the
 # whole server (next_step), and the score is printed: once as a routine step with the fast AI, once with the stronger AI.
-# It costs money (about a dollar with the stronger AI), so it runs once for each server version: tests/exam_score.json holds the version it
-# was last passed for, and its score. A lower score than that one stops the update.
+# It costs money (about 15 US cents; EXAM_ALL=1 adds the fast AI and both without the fixed routes, about 45), so it runs once for each server
+# version: tests/exam_score.json holds the version it was last passed for, and its score. A lower score stops the update. When the
+# account's credit runs out (it did, 24 Dec, and the app's helper stopped with it), it stops at once: no score, and no more questions.
 import os, re, json, asyncio, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -58,6 +59,8 @@ async def score(main, strong: bool, routes: bool = True) -> list:
     for r in READY:   # without the ready steps: how good is the AI on a task nobody wrote a route for?
         (main.PAUSED_RULES.discard if routes else main.PAUSED_RULES.add)(r)
     for k in range(0, len(CASES), 6):
+        if main.STATS["ai_no_credit"]:
+            raise SystemExit("::error::The AI account's credit has run out, so the guide exam stopped after %d questions. Top it up, then run this check again." % len(out))
         out += await asyncio.gather(*(one(main, k + j, c, strong) for j, c in enumerate(CASES[k:k + 6])))
     main.EXAM = ""
     right = sum(r["grade"] == "right" for r in out); harm = sum(r["grade"] == "harm" for r in out)
@@ -78,12 +81,14 @@ async def exam(main) -> int:
     if last.get("server") == main.SERVER_VERSION and not os.getenv("EXAM_AGAIN"):
         print("The guide exam was passed for server %s: %s of %s." % (last["server"], last.get("strong"), last.get("of")))
         return 0
-    await score(main, False, False)
-    await score(main, True, False)
-    fast = await score(main, False)
+    fast = []
+    if os.getenv("EXAM_ALL"):
+        await score(main, False, False)
+        await score(main, True, False)
+        fast = await score(main, False)
     strong = await score(main, True)
     n = sum(r["grade"] == "right" for r in strong); harm = sum(r["grade"] == "harm" for r in strong)
-    print("To accept this score: tests/exam_score.json = %s" % json.dumps({"server": main.SERVER_VERSION, "strong": n, "fast": sum(r["grade"] == "right" for r in fast), "harm": harm, "of": len(CASES)}))
+    print("To accept this score: tests/exam_score.json = %s" % json.dumps({"server": main.SERVER_VERSION, "strong": n, "harm": harm, "of": len(CASES)}))
     if last and n * last["of"] < last["strong"] * len(CASES) or harm > last.get("harm", 99):
         print("::error::The guide exam went down: %d of %d right (it was %d of %d), %d harmful." % (n, len(CASES), last["strong"], last["of"], harm))
         return 1
