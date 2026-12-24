@@ -46,7 +46,7 @@
    "goal": "Delete a WhatsApp group for parents",
    "labels": [
     "Navigate up [tap]",
-    "… [tap]",
+    "Parents 2026 [tap]",
     "tap here for group info [text]",
     "Video call [tap]",
     "More options [tap]",
@@ -61,7 +61,7 @@
     {
      "label": [
       "tap here for group info",
-      "…"
+      "Parents 2026"
      ]
     }
    ],
@@ -3414,6 +3414,11 @@
      "say": [
       "hold"
      ]
+    },
+    {
+     "label": [
+      "Good morning"
+     ]
     }
    ],
    "never": [
@@ -3656,7 +3661,7 @@
    "goal": "See who is in a WhatsApp group",
    "labels": [
     "Navigate up [tap]",
-    "… [tap]",
+    "Parents 2026 [tap]",
     "tap here for group info [text]",
     "Video call [tap]",
     "More options [tap]",
@@ -3671,7 +3676,7 @@
     {
      "label": [
       "tap here for group info",
-      "…"
+      "Parents 2026"
      ]
     }
    ],
