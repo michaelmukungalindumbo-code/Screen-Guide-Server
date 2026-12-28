@@ -699,7 +699,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.28"
+SERVER_VERSION = "1.28.1"
 
 
 @app.get("/health")
@@ -4826,57 +4826,120 @@ async def live_point(lid: str, body: LivePoint):
     return {"ok": True, "id": p["id"]}
 
 
-_LIVE_PAGE = """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+# 1.28.1 (the owner, 28 Dec, a recording: "Are you sure the feature in this recording is polished?"): their screen as a phone that can be
+# read, with pictures for the small buttons; the same buttons as a list; words to send with one tap; and what went wrong, in plain words.
+# The phone (app v0.171) knows this page by its title: "Help on their phone (ScreenGuide)" (LiveLook.ownPage).
+_LIVE_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Help on their phone (ScreenGuide)</title><style>
-body{font:16px/1.4 system-ui,sans-serif;margin:0;background:#FAF6EF;color:#1F1A14}main{max-width:520px;margin:0 auto;padding:14px 16px 30px}
-#st{font-size:14px;color:#534C45;min-height:20px}#ph{position:relative;margin:10px auto;background:#fff;border:3px solid #1F1A14;border-radius:22px;overflow:hidden;width:100%}
-.b{position:absolute;box-sizing:border-box;font-size:11px;line-height:1.15;overflow:hidden;padding:1px 3px;color:#1F1A14;border-radius:5px}
-.tap,.switch,.box{border:1px solid #145A3D;background:#E3F2EA;cursor:pointer}.switch{background:#FFF4E0;border-color:#C58A12}.box{background:#F1EADD}
-.text{color:#534C45;pointer-events:none}.sel{outline:3px solid #F0A935;background:#FFE7B3}
-.pv{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;font-weight:600;color:#8A3B05}
-form{display:flex;gap:8px;margin-top:8px}input{flex:1;font:16px system-ui;padding:12px;border:1px solid #E3D8C6;border-radius:22px}
-button{font:700 15px system-ui;padding:12px 16px;border:0;border-radius:22px;background:#145A3D;color:#fff}.m{color:#534C45;font-size:14px}
-</style></head><body><main><h2 style="margin:4px 0">Help on their phone</h2>
-<p class="m">This is their screen, drawn as boxes with words. <b>Tap the green box</b> they should tap: a ring appears on their phone and it tells them. You can never tap for them.</p>
-<div id="st">Connecting…</div><div id="ph"></div>
-<form id="f"><input id="say" maxlength="160" placeholder="Or type a short message to them"><button>Send</button></form>
-<p class="m">Their passwords and money apps are never shown. Long numbers show as ••••.</p></main>
+:root{--ink:#1F1A14;--mute:#5B544B;--bg:#F3F1E7;--card:#fff;--line:#DDD5C5;--green:#145A3D;--soft:#DDF0E5;--ring:#E9A23B;--glow1:#BFE3D0;--glow2:#FBE3BC;--off:#B9B1A3;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--ink:#F2F4F5;--mute:#B5BDC2;--bg:#0E1416;--card:#1B2326;--line:#364247;--green:#1AC0A2;--soft:#12362F;--glow1:#12463D;--glow2:#3A2A12;--off:#55626A;color-scheme:dark}}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{font:16px/1.4 system-ui,sans-serif;margin:0;color:var(--ink);background:radial-gradient(90% 40% at 0 0,var(--glow1),transparent),radial-gradient(80% 40% at 100% 22%,var(--glow2),transparent),var(--bg);min-height:100vh}
+main{max-width:480px;margin:0 auto;padding:14px 14px 150px}h1{font-size:21px;margin:2px 0 6px}
+#st{display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:600;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:7px 14px;max-width:100%}
+#st i{width:10px;height:10px;border-radius:5px;background:var(--off);flex:none}#st.on i{background:#1FA463}#st.bad i{background:#C2410C}
+.how{margin:10px 2px 12px;color:var(--mute);font-size:15px}.how b{color:var(--ink)}
+.seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:4px;margin:0 0 10px}
+.seg button{flex:1;min-height:42px;border:0;border-radius:18px;background:none;color:var(--mute);font:600 15px system-ui}.seg button[aria-pressed=true]{background:var(--green);color:#fff}
+@media(prefers-color-scheme:dark){.seg button[aria-pressed=true],#go{color:#0E1416}}
+#ph{position:relative;background:var(--card);border:7px solid #23282B;border-radius:30px;overflow:hidden;width:100%;box-shadow:0 8px 26px #0003;min-height:120px}
+.b{position:absolute;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center;font:600 12px/1.15 system-ui;color:var(--ink);border-radius:9px;padding:1px 4px;border:0;margin:0}
+.b span{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.tap{background:var(--soft);box-shadow:inset 0 0 0 1.5px var(--green);cursor:pointer}.box{background:var(--card);box-shadow:inset 0 0 0 1.5px var(--mute);cursor:pointer;justify-content:flex-start;color:var(--mute)}
+.text{justify-content:flex-start;text-align:left;font-weight:400;color:var(--mute);pointer-events:none;padding:0}
+.sw{background:none;cursor:pointer}.sw u{display:block;width:38px;height:22px;border-radius:11px;background:var(--off);position:relative}.sw u:after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:8px;background:#fff}.sw.on u{background:var(--green)}.sw.on u:after{left:19px}
+.sel{outline:4px solid var(--ring);outline-offset:1px;z-index:5}.ic{font-size:17px;line-height:1}
+.pv{padding:46px 22px;text-align:center;font-weight:600}.pv small{display:block;font-weight:400;color:var(--mute);margin-top:6px;font-size:15px}
+#ls{background:var(--card);border:1px solid var(--line);border-radius:22px;overflow:hidden}
+#ls button{display:flex;gap:12px;align-items:center;width:100%;min-height:54px;padding:8px 14px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:600 16px/1.25 system-ui;text-align:left}
+#ls button:last-child{border:0}#ls button em{flex:none;width:34px;height:34px;border-radius:10px;background:var(--soft);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:16px}#ls button.sel{outline-offset:-4px;border-radius:14px}
+#ls p{padding:18px;margin:0;color:var(--mute)}
+details{margin:16px 2px 0;color:var(--mute);font-size:15px}summary{cursor:pointer;font-weight:600;min-height:32px}
+#bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
+#bar>div,#bar form{max-width:480px;margin:0 auto}
+#q{display:flex;gap:8px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}#q button{flex:none;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:20px;background:none;color:var(--ink);font:600 14.5px system-ui}
+form{display:flex;gap:8px}input{flex:1;min-width:0;font:16px system-ui;padding:12px 16px;border:1px solid var(--line);border-radius:24px;background:var(--bg);color:var(--ink)}
+#go{font:700 15px system-ui;padding:0 20px;min-height:48px;border:0;border-radius:24px;background:var(--green);color:#fff}
+#ok{position:fixed;left:50%;transform:translate(-50%,20px);bottom:134px;background:#23282B;color:#fff;font-weight:600;font-size:15px;padding:11px 18px;border-radius:22px;opacity:0;transition:.18s;pointer-events:none;max-width:88%;width:max-content;text-align:center}#ok.up{opacity:1;transform:translate(-50%,0)}
+button:focus-visible,input:focus-visible,.b:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){#ok{transition:none}}
+</style></head><body><main><h1>Help on their phone</h1>
+<div id="st" role="status"><i></i><span>Connecting…</span></div>
+<p class="how"><b>Tap what they should tap.</b> A ring shows it on their phone, and a voice says it. You can never tap for them.</p>
+<div class="seg" role="group" aria-label="How to see it"><button id="s1" aria-pressed="true">Their screen</button><button id="s2" aria-pressed="false">List of buttons</button></div>
+<div id="ph"></div><div id="ls" hidden></div>
+<details><summary>What can I see?</summary>Only the words on their screen, never pictures. Their passwords and money apps are never shown. Long numbers show as ••••. They can stop at any time.</details></main>
+<div id="bar"><div id="q"></div><form id="f"><input id="say" maxlength="160" aria-label="Write to them" placeholder="Write to them"><button id="go">Send</button></form></div><div id="ok" role="status"></div>
 <script>
-const ID = "__ID__"; let v = 0, screen = null, sel = "", note = "", noteAt = 0;
-const key = it => it.t + "|" + it.x + "|" + it.y;
-const ph = document.getElementById("ph"), st = document.getElementById("st");
+const ID = "__ID__"; let v = 0, screen = null, sel = "", list = false, over = false;
+const $ = i => document.getElementById(i), ph = $("ph"), ls = $("ls"), st = $("st");
+const key = it => it.t + "|" + it.x + "|" + it.y, typed = it => it.k === "box", sw = it => it.k === "on" || it.k === "off" || it.k === "switch";
+const pics = [[/^(back|navigate up|go back)$/i, "←"], [/^(close|dismiss|clear.*|cancel)$/i, "✕"], [/search/i, "🔍"], [/^(more options|menu|more|options|open navigation drawer|customi[sz]e and control.*)$/i, "⋮"], [/^(send|send sms)$/i, "➤"], [/voice|speak|micro/i, "🎤"],
+  [/camera/i, "📷"], [/attach/i, "📎"], [/emoji/i, "🙂"], [/^(home|open the home page)$/i, "⌂"], [/^(voice call|call|make a call)$/i, "📞"], [/video call/i, "📹"], [/settings/i, "⚙"], [/^(add|new.*|create.*)$/i, "＋"], [/share/i, "↗"], [/refresh|reload/i, "↻"]];
+const pic = t => (pics.find(p => p[0].test(t)) || [])[1];
+const name = it => it.t === "(typed)" ? "" : it.t;
+function state(cls, t) { st.className = cls; st.lastElementChild.textContent = t; }
+let okT; function ok(t) { $("ok").textContent = t; $("ok").classList.add("up"); clearTimeout(okT); okT = setTimeout(() => $("ok").classList.remove("up"), 2600); }
+function choose(it, el) { sel = key(it); document.querySelectorAll(".sel").forEach(e => e.classList.remove("sel")); el.classList.add("sel"); point(it, ""); }
 function draw() {
-  ph.innerHTML = ""; if (!screen) return;
-  ph.style.height = (ph.clientWidth * (screen.ratio || 2)) + "px";
-  if (screen.private) { ph.innerHTML = '<div class="pv">They are on a private screen (' + (screen.app || "") + '). Wait for them to leave it.</div>'; return; }
-  const W = ph.clientWidth, H = ph.clientHeight;
-  [...screen.items].sort((a, b) => b.w * b.h - a.w * a.h).forEach(it => {
-    const d = document.createElement("div"); d.className = "b " + (it.k === "on" || it.k === "off" ? "switch" : it.k);
-    d.style.left = (it.x * W) + "px"; d.style.top = (it.y * H) + "px"; d.style.width = Math.max(14, it.w * W) + "px"; d.style.height = Math.max(12, it.h * H) + "px";
-    d.textContent = it.t || (it.k === "switch" || it.k === "on" || it.k === "off" ? "switch" : "");
+  ph.hidden = list; ls.hidden = !list; ph.innerHTML = ls.innerHTML = "";
+  if (!screen) { ph.style.height = ""; ph.innerHTML = '<div class="pv">Waiting for their screen…</div>'; ls.innerHTML = "<p>Waiting for their screen…</p>"; return; }
+  if (screen.private) {
+    const own = screen.app === "your own page"; ph.style.height = "";
+    const d = document.createElement("div"); d.className = "pv"; d.textContent = own ? "You opened this link on the same phone" : screen.app === "ScreenGuide" ? "They are in ScreenGuide" : "They are on a private screen";
+    const s = document.createElement("small"); s.textContent = own ? "Open it on another phone, or send it to someone you trust." : "You will see the next screen as soon as they open it."; d.appendChild(s); (list ? ls : ph).appendChild(d); return;
+  }
+  const W = ph.clientWidth || 340, H = W * (screen.ratio || 2); ph.style.height = (H + 14) + "px";
+  if (!list) [...screen.items].sort((a, b) => b.w * b.h - a.w * a.h).forEach(it => {
+    const tap = it.k !== "text", d = document.createElement(tap ? "button" : "div"), w = Math.max(tap ? 26 : 10, it.w * W), h = Math.max(tap ? 24 : 11, it.h * H);
+    d.className = "b " + (sw(it) ? "sw" + (it.k === "on" ? " on" : "") : it.k); d.style.cssText = `left:${Math.min(it.x * W, W - w)}px;top:${Math.min(it.y * H, H - h)}px;width:${w}px;height:${h}px`;
+    const s = document.createElement("span"), n = name(it), p = pic(n);
+    if (sw(it)) { d.innerHTML = "<u></u>"; d.setAttribute("aria-label", (n || "Switch") + (it.k === "on" ? ", on" : ", off")); }
+    else {
+      if (tap && !typed(it) && p && w < 74) { s.textContent = p; s.className = "ic"; d.setAttribute("aria-label", n); }
+      else {
+        const size = tap ? (w < 60 ? 10 : 12.5) : Math.max(9.5, Math.min(15, h * .72)); s.textContent = n || (typed(it) ? "Box to type in" : "Button"); d.style.fontSize = size + "px";
+        s.style.webkitLineClamp = Math.max(1, Math.floor((h - (tap ? 2 : 0)) / (size * 1.15)));
+      }
+      d.appendChild(s);
+    }
     if (key(it) === sel) d.classList.add("sel");
-    if (it.k !== "text") d.onclick = () => { document.querySelectorAll(".sel").forEach(e => e.classList.remove("sel")); d.classList.add("sel"); sel = key(it); point(it, ""); };
+    if (tap) d.onclick = () => choose(it, d);
     ph.appendChild(d);
   });
+  else {
+    const seen = new Set(), all = screen.items.filter(it => it.k !== "text").sort((a, b) => Math.abs(a.y - b.y) > .015 ? a.y - b.y : a.x - b.x);
+    all.forEach(it => {
+      const n = name(it) || (typed(it) ? "The box to type in" : sw(it) ? "A switch" : ""); if (!n || seen.has(n + Math.round(it.y * 50))) return; seen.add(n + Math.round(it.y * 50));
+      const b = document.createElement("button"), e = document.createElement("em"), s = document.createElement("span");
+      e.textContent = typed(it) ? "✎" : sw(it) ? (it.k === "on" ? "◉" : "○") : pic(n) || "•"; s.textContent = n + (it.k === "on" ? " (on)" : it.k === "off" ? " (off)" : ""); b.append(e, s);
+      if (key(it) === sel) b.classList.add("sel"); b.onclick = () => choose(it, b); ls.appendChild(b);
+    });
+    if (!ls.children.length) ls.innerHTML = "<p>No buttons on this screen.</p>";
+  }
 }
 async function point(it, say) {
+  if (over) return;
   const body = it ? {x: it.x, y: it.y, w: it.w, h: it.h, label: it.t || "", say} : {say};
-  const r = await fetch("/live/" + ID + "/point", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
-  note = r.ok ? (it ? "Pointed at “" + (it.t || "that") + "” on their phone." : "Message sent.") : "Could not send. Try again.";
-  noteAt = Date.now(); st.textContent = note;
+  try {
+    const r = await fetch("/live/" + ID + "/point", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    ok(r.ok ? (it ? "The ring is on " + (name(it) ? "“" + name(it).slice(0, 40) + "”" : typed(it) ? "the box to type in" : "it") : "Sent: “" + say.slice(0, 40) + "”") : r.status === 429 ? "Wait a moment, then try again." : "Could not send. Try again.");
+  } catch (e) { ok("No connection. Try again."); }
 }
-document.getElementById("f").onsubmit = e => { e.preventDefault(); const s = document.getElementById("say"); if (s.value.trim()) { point(null, s.value.trim()); s.value = ""; } };
+["Scroll down", "Scroll up", "Go back", "Wait a moment", "Yes, that one", "Well done!"].forEach(t => { const b = document.createElement("button"); b.type = "button"; b.textContent = t; b.onclick = () => point(null, t); $("q").appendChild(b); });
+$("f").onsubmit = e => { e.preventDefault(); const s = $("say"); if (s.value.trim()) { point(null, s.value.trim()); s.value = ""; } };
+const tab = l => { list = l; $("s1").setAttribute("aria-pressed", !l); $("s2").setAttribute("aria-pressed", l); draw(); }; $("s1").onclick = () => tab(false); $("s2").onclick = () => tab(true);
 async function tick() {
   try {
     const r = await fetch("/live/" + ID + "/view?v=" + v);
-    if (r.status === 404) { st.textContent = "This live help has ended. Thank you for helping."; ph.innerHTML = ""; return; }
+    if (r.status === 404) { over = true; state("bad", "This live help has ended. Thank you for helping."); ph.style.height = ""; ph.innerHTML = '<div class="pv">Live help has ended<small>Ask them to start it again if they need more help.</small></div>'; ph.hidden = false; ls.hidden = true; $("bar").hidden = true; return; }
     const j = await r.json();
     if (j.screen) { if (j.v !== v) sel = ""; screen = j.screen; v = j.v; draw(); }
-    st.textContent = Date.now() - noteAt < 4000 ? note : j.phone_ago > 8 ? "Their phone is not answering. Check that they are online." : (screen ? "Live: " + (screen.app || "their phone") : "Waiting for their screen…");
-  } catch (e) { st.textContent = "No connection. Trying again…"; }
+    if (j.phone_ago > 12) state("bad", "Their phone is not answering. Are they online?"); else if (!screen) state("", "Waiting for their screen…"); else state("on", screen.private ? "Connected" : "They are in " + (screen.app || "an app"));
+  } catch (e) { state("bad", "No connection. Trying again…"); }
   setTimeout(tick, 1500);
 }
-window.onresize = draw; tick();
+window.onresize = draw; draw(); tick();
 </script></body></html>"""
 
 
