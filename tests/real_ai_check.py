@@ -9,6 +9,11 @@ import os, sys, json, asyncio
 if not os.getenv("ANTHROPIC_API_KEY"):
     print("::warning::The real-AI check did not run: add ANTHROPIC_API_KEY to this repository's GitHub secrets.")
     sys.exit(0)
+# 28 Dec, the owner's decision: an update that leaves the AI exactly as it was when it last passed here is not asked again (tests/ai_print.py)
+import ai_print
+if ai_print.untouched():
+    print("::notice::The real AI was not asked: nothing it uses has changed since the server that last passed this check (tests/ai_checked.json).")
+    sys.exit(0)
 for k, v in {"AI_PROVIDER": "claude", "ANTHROPIC_MODEL": "claude-haiku-5-5", "APP_TOKEN": "ci", "ADMIN_KEY": "ci"}.items():
     os.environ.setdefault(k, v)   # the same AI as on Render
 import main
