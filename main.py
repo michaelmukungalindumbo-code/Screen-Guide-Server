@@ -699,7 +699,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.28.5"
+SERVER_VERSION = "1.28.6"
 
 
 @app.get("/health")
@@ -4989,7 +4989,7 @@ main{max-width:480px;margin:0 auto;padding:14px 14px 150px}h1{font-size:21px;mar
 .how{margin:10px 2px 12px;color:var(--mute);font-size:15px}.how b{color:var(--ink)}
 .seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:4px;margin:0 0 10px}
 .seg button{flex:1;min-height:42px;border:0;border-radius:18px;background:none;color:var(--mute);font:600 15px system-ui}.seg button[aria-pressed=true]{background:var(--green);color:#fff}
-@media(prefers-color-scheme:dark){.seg button[aria-pressed=true],#go{color:#0E1416}}
+@media(prefers-color-scheme:dark){.seg button[aria-pressed=true]{color:#0E1416}}
 #ph{position:relative;background:var(--card);border:7px solid #23282B;border-radius:30px;overflow:hidden;width:100%;box-shadow:0 8px 26px #0003;min-height:120px}
 .b{position:absolute;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center;font:600 12px/1.15 system-ui;color:var(--ink);border-radius:9px;padding:1px 4px;border:0;margin:0}
 .b span{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
@@ -4997,15 +4997,15 @@ main{max-width:480px;margin:0 auto;padding:14px 14px 150px}h1{font-size:21px;mar
 .text{justify-content:flex-start;text-align:left;font-weight:400;color:var(--mute);pointer-events:none;padding:0}
 .sw{background:none;cursor:pointer}.sw u{display:block;width:38px;height:22px;border-radius:11px;background:var(--off);position:relative}.sw u:after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:8px;background:#fff}.sw.on u{background:var(--green)}.sw.on u:after{left:19px}
 .used .how{display:none}
-#mic,#no,#anx{flex:none;width:48px;height:48px;border:1px solid var(--line);border-radius:24px;background:var(--soft);color:var(--ink);font-size:20px;padding:0}#no{width:auto;padding:0 16px;font:700 15px system-ui;background:none}
+#mic,#no,#anx{flex:none;width:48px;height:48px;border:1px solid var(--line);border-radius:24px;background:var(--soft);color:var(--ink);display:flex;align-items:center;justify-content:center;padding:0}#mic{color:var(--green)}#no{width:auto;padding:0 16px;font:700 15px system-ui;background:none}
 #rec{display:flex;gap:8px;align-items:center;max-width:480px;margin:0 auto}#rec b{flex:1;font-size:16px}#rec b:before{content:"";display:inline-block;width:12px;height:12px;border-radius:6px;background:#D3392B;margin-right:9px;animation:bl 1s infinite}@keyframes bl{50%{opacity:.25}}
 #yes{font:700 15px system-ui;padding:0 22px;min-height:48px;border:0;border-radius:24px;background:var(--green);color:#fff}@media(prefers-color-scheme:dark){#yes{color:#0E1416}}
 #an{display:flex;gap:10px;align-items:center;max-width:480px;margin:0 auto 8px;background:var(--soft);border:1.5px solid var(--green);border-radius:20px;padding:8px 8px 8px 16px}#an div{flex:1;font-weight:600;font-size:17px;overflow-wrap:anywhere}#an small{display:block;font-weight:400;font-size:13.5px;color:var(--mute)}#an button{flex:none}
-#play{min-height:48px;padding:0 18px;border:0;border-radius:24px;background:var(--green);color:#fff;font:700 15px system-ui}@media(prefers-color-scheme:dark){#play{color:#0E1416}}
+#play{display:flex;align-items:center;gap:7px;min-height:48px;padding:0 18px 0 14px;border:0;border-radius:24px;background:var(--green);color:#fff;font:700 15px system-ui}@media(prefers-color-scheme:dark){#play{color:#0E1416}}
 [hidden]{display:none!important}@media(prefers-reduced-motion:reduce){#rec b:before{animation:none}}
 #ph.pic{border-width:4px;border-radius:22px;background:#000;cursor:pointer}#ph img{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-drag:none}
 .hit{position:absolute;background:none;border:0;padding:0;margin:0;border-radius:9px;cursor:pointer}.spot{position:absolute;border-radius:50%;pointer-events:none}
-.sel{outline:4px solid var(--ring);outline-offset:1px;z-index:5}.ic{font-size:17px;line-height:1}
+.sel{outline:4px solid var(--ring);outline-offset:1px;z-index:5}.b .ic{display:block}.i{display:block;flex:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.i.f{fill:currentColor;stroke:none}.b .i{width:19px;height:19px}
 .pv{padding:46px 22px;text-align:center;font-weight:600}.pv small{display:block;font-weight:400;color:var(--mute);margin-top:6px;font-size:15px}
 .pv .ask{display:inline-block;width:auto;min-height:48px;margin-top:16px;padding:0 22px;border:0;border-radius:24px;background:var(--green);color:#fff;font:700 15px system-ui}@media(prefers-color-scheme:dark){.pv .ask{color:#0E1416}}
 #ls{background:var(--card);border:1px solid var(--line);border-radius:22px;overflow:hidden}
@@ -5017,7 +5017,7 @@ details{margin:16px 2px 0;color:var(--mute);font-size:15px}summary{cursor:pointe
 #bar>div,#bar form{max-width:480px;margin:0 auto}
 #q{display:flex;gap:8px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}#q button{flex:none;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:20px;background:none;color:var(--ink);font:600 14.5px system-ui}
 form{display:flex;gap:8px}input{flex:1;min-width:0;font:16px system-ui;padding:12px 16px;border:1px solid var(--line);border-radius:24px;background:var(--bg);color:var(--ink)}
-#go{font:700 15px system-ui;padding:0 20px;min-height:48px;border:0;border-radius:24px;background:var(--green);color:#fff}
+#go{font:700 15px system-ui;padding:0 20px;min-height:48px;border:0;border-radius:24px;background:var(--green);color:#fff}@media(prefers-color-scheme:dark){#go{color:#0E1416}}
 #ok.top{bottom:auto;top:12px}
 #ok{position:fixed;left:50%;transform:translate(-50%,20px);bottom:134px;background:#23282B;color:#fff;font-weight:600;font-size:15px;padding:11px 18px;border-radius:22px;opacity:0;transition:.18s;pointer-events:none;max-width:88%;width:max-content;text-align:center}#ok.up{opacity:1;transform:translate(-50%,0)}
 button:focus-visible,input:focus-visible,.b:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
@@ -5028,15 +5028,19 @@ button:focus-visible,input:focus-visible,.b:focus-visible{outline:3px solid var(
 <div class="seg" role="group" aria-label="How to see it"><button id="s1" aria-pressed="true">Their screen</button><button id="s2" aria-pressed="false">List of buttons</button></div>
 <div id="ph"></div><div id="ls" hidden></div>
 <details><summary>What can I see?</summary><span id="see">Only the words on their screen, never pictures. Their passwords and money apps are never shown. Long numbers show as ••••. They can stop at any time.</span></details></main>
-<div id="bar"><div id="an" role="status" hidden><div><small>They answer</small><span id="ant"></span></div><button id="play" type="button" hidden>▶ Listen</button><button id="anx" type="button" aria-label="Close">✕</button></div>
-<div id="q"></div><form id="f"><input id="say" maxlength="160" aria-label="Write to them" placeholder="Write to them"><button id="mic" type="button" aria-label="Speak to them">🎤</button><button id="go">Send</button></form>
+<div id="bar"><div id="an" role="status" hidden><div><small>They answer</small><span id="ant"></span></div><button id="play" type="button" hidden>Listen</button><button id="anx" type="button" aria-label="Close"></button></div>
+<div id="q"></div><form id="f"><input id="say" maxlength="160" aria-label="Write to them" placeholder="Write to them"><button id="mic" type="button" aria-label="Speak to them"></button><button id="go">Send</button></form>
 <div id="rec" role="status" hidden><b id="rt">Speak now</b><button id="no" type="button">Cancel</button><button id="yes" type="button">Send</button></div></div><div id="ok" role="status"></div>
 <script>
 const ID = "__ID__"; let v = 0, screen = null, sel = "", list = false, over = false, shot = null, lost = 0, an = 0, seen = 0, sp = 0, last = 0, lastRing = false;
 const $ = i => document.getElementById(i), ph = $("ph"), ls = $("ls"), st = $("st");
 const key = it => it.t + "|" + it.x + "|" + it.y, typed = it => it.k === "box", sw = it => it.k === "on" || it.k === "off" || it.k === "switch";
-const pics = [[/^(back|navigate up|go back)$/i, "←"], [/^(close|dismiss|clear.*|cancel)$/i, "✕"], [/search/i, "🔍"], [/^(more options|menu|more|options|open navigation drawer|customi[sz]e and control.*)$/i, "⋮"], [/^(send|send sms)$/i, "➤"], [/^((voice|phone) )?call\\b/i, "📞"], [/^voice (search|input|typing|message)|speak|microphone/i, "🎤"], [/^(open |navigation |show )*(navigation )?drawer$/i, "☰"], [/^send (a )?message\\b/i, "💬"],
-  [/camera/i, "📷"], [/attach/i, "📎"], [/emoji/i, "🙂"], [/^(home|open the home page)$/i, "⌂"], [/^make a call$/i, "📞"], [/video call/i, "📹"], [/^(qr|scan qr)\\b.*$/i, "▦"], [/^edit$/i, "✎"], [/^delete$/i, "🗑"], [/settings/i, "⚙"], [/^(add|new|create)\\b/i, "＋"], [/share/i, "↗"], [/refresh|reload/i, "↻"]];
+// ScreenGuide's own drawings, the same lines as in the app: every phone has its own emoji, and they looked like another app's (1.28.6)
+const I = {mic: "M12 2.5a3 3 0 0 1 3 3V11a3 3 0 0 1-6 0V5.5a3 3 0 0 1 3-3zM18.5 11a6.5 6.5 0 0 1-13 0M12 17.5v4M8.5 21.5h7", play: "M8 5l11 7-11 7z", close: "M6 6l12 12M18 6L6 18", back: "M15 5l-7 7 7 7", search: "M16.5 10.5a6 6 0 1 1-12 0a6 6 0 1 1 12 0M15 15l5 5", more: "M13.7 5a1.7 1.7 0 1 1-3.4 0a1.7 1.7 0 1 1 3.4 0M13.7 12a1.7 1.7 0 1 1-3.4 0a1.7 1.7 0 1 1 3.4 0M13.7 19a1.7 1.7 0 1 1-3.4 0a1.7 1.7 0 1 1 3.4 0", send: "M12 19V5M5.5 11.5L12 5l6.5 6.5", call: "M5 4h3.6l1.8 4.6-2.2 1.6q1.6 3.6 5.4 5.4l1.8-2.2 4.6 1.8V19q0 1.4-1.6 1.4Q4 19 3.6 5.6 3.6 4 5 4z", menu: "M4 7h16M4 12h16M4 17h10", chat: "M4 5.5Q4 4 5.5 4h13Q20 4 20 5.5V15q0 1.5-1.5 1.5H9l-5 4z", camera: "M4.5 7.5H8L9.5 5h5L16 7.5h3.5Q21 7.5 21 9v8.5q0 1.5-1.5 1.5h-15Q3 19 3 17.5V9q0-1.5 1.5-1.5zM15.4 13a3.4 3.4 0 1 1-6.8 0a3.4 3.4 0 1 1 6.8 0", clip: "M19.5 11.5l-7.8 7.6a4.6 4.6 0 0 1-6.5-6.5l8-7.9a3.1 3.1 0 0 1 4.4 4.4l-7.9 7.7a1.5 1.5 0 0 1-2.1-2.1l7-6.9", smile: "M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0M8.3 14.2q3.7 4 7.4 0M9 9.3v.3M15 9.3v.3", home: "M3.5 11.5L12 4l8.5 7.5M6 9.5V20h12V9.5", video: "M4.5 6.5h9Q15 6.5 15 8v8q0 1.5-1.5 1.5h-9Q3 17.5 3 16V8q0-1.5 1.5-1.5zM15 11l6-3.5v9L15 13", scan: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M6 12h12", edit: "M15.5 4.5l4 4-11 11L4 20l.5-4.5zM13 20h7", trash: "M4 6.5h16M6 6.5l1 14h10l1-14M9 6.5l.5-3h5l.5 3", gear: "M17.6 12a5.6 5.6 0 1 1-11.2 0a5.6 5.6 0 1 1 11.2 0M13.6 12a1.6 1.6 0 1 1-3.2 0a1.6 1.6 0 1 1 3.2 0M18.6 12L21 12M16.67 16.67L18.36 18.36M12 18.6L12 21M7.333 16.67L5.636 18.36M5.4 12L3 12M7.333 7.333L5.636 5.636M12 5.4L12 3M16.67 7.333L18.36 5.636", plus: "M12 5v14M5 12h14", share: "M20.6 5.5a2.6 2.6 0 1 1-5.2 0a2.6 2.6 0 1 1 5.2 0M8.6 12a2.6 2.6 0 1 1-5.2 0a2.6 2.6 0 1 1 5.2 0M20.6 18.5a2.6 2.6 0 1 1-5.2 0a2.6 2.6 0 1 1 5.2 0M8.4 10.7l7.2-3.9M8.4 13.3l7.2 3.9", refresh: "M19.52 14.74A8 8 0 1 1 17.14 5.87M13.1 5.9h4l-.6-4", on: "M8 7h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 7zM17.8 12a1.8 1.8 0 1 1-3.6 0a1.8 1.8 0 1 1 3.6 0", off: "M8 7h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 7zM9.8 12a1.8 1.8 0 1 1-3.6 0a1.8 1.8 0 1 1 3.6 0", dot: "M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0"};
+const ico = n => { const g = document.createElementNS("http://www.w3.org/2000/svg", "svg"), d = document.createElementNS("http://www.w3.org/2000/svg", "path"); g.setAttribute("viewBox", "0 0 24 24"); g.setAttribute("class", n === "play" || n === "more" ? "i f" : "i"); g.setAttribute("aria-hidden", "true"); d.setAttribute("d", I[n]); g.appendChild(d); return g; };
+$("mic").append(ico("mic")); $("anx").append(ico("close")); $("play").prepend(ico("play"));
+const pics = [[/^(back|navigate up|go back)$/i, "back"], [/^(close|dismiss|clear.*|cancel)$/i, "close"], [/search/i, "search"], [/^(more options|menu|more|options|customi[sz]e and control.*)$/i, "more"], [/^(send|send sms)$/i, "send"], [/^((voice|phone) )?call\\b/i, "call"], [/^voice (search|input|typing|message)|speak|microphone/i, "mic"], [/^(open |navigation |show )*(navigation )?drawer$/i, "menu"], [/^send (a )?message\\b/i, "chat"],
+  [/camera/i, "camera"], [/attach/i, "clip"], [/emoji/i, "smile"], [/^(home|open the home page)$/i, "home"], [/^make a call$/i, "call"], [/video call/i, "video"], [/^(qr|scan qr)\\b.*$/i, "scan"], [/^edit$/i, "edit"], [/^delete$/i, "trash"], [/settings/i, "gear"], [/^(add|new|create)\\b/i, "plus"], [/share/i, "share"], [/refresh|reload/i, "refresh"]];
 const pic = t => (pics.find(p => p[0].test(t)) || [])[1];
 const dots = "••••", hide = t => t.replace(/(^|\\D)\\d{4}(?=[-\\/.]\\d{1,2}[-\\/.]\\d{1,2}(?!\\d))/g, "$1" + dots).replace(/(\\d{1,2}[-\\/.]\\d{1,2}[-\\/.])\\d{4}(?!\\d)/g, "$1" + dots)
   .replace(/\\d(?:[\\s\\u200b-\\u2015\\u202a-\\u202f\\u2060()\\-]{0,3}\\d){5,}(?![\\d:])/g, dots).replace(/\\d{3,4}\\.\\d{3,4}\\.\\d{3,4}/g, dots).replace(/\\d{4,}/g, dots);
@@ -5079,7 +5083,7 @@ function draw() {
     const s = document.createElement("span"), n = name(it);
     if (sw(it)) { d.innerHTML = "<u></u>"; d.setAttribute("aria-label", (n || "Switch") + (it.k === "on" ? ", on" : ", off")); }
     else {
-      if (icon) { s.textContent = icon; s.className = "ic"; d.setAttribute("aria-label", n); }
+      if (icon) { s.append(ico(icon)); s.className = "ic"; d.setAttribute("aria-label", n); }
       else {
         const size = tap ? (h < 34 ? 11 : w < 60 ? 10 : 12.5) : Math.max(9.5, Math.min(day ? 12 : 13, h * .72)); s.textContent = label || (typed(it) ? "Box to type in" : "Button"); const need = h < 34 && !typed(it) ? long(label, size) - 3 : 0; d.style.fontSize = (need > w ? Math.max(8.5, size * (w - 3) / (need - 9)) : size) + "px"; if (need > w) d.style.padding = "1px";
         s.style.webkitLineClamp = Math.max(1, Math.floor((h - (tap ? 2 : 0)) / (size * 1.15)));
@@ -5095,7 +5099,7 @@ function draw() {
     all.forEach(it => {
       const n = name(it) || (typed(it) ? "The box to type in" : sw(it) ? "A switch" : ""); if (!n || seen.has(n + Math.round(it.y * 50))) return; seen.add(n + Math.round(it.y * 50));
       const b = document.createElement("button"), e = document.createElement("em"), s = document.createElement("span");
-      e.textContent = typed(it) ? "✎" : sw(it) ? (it.k === "on" ? "◉" : "○") : pic(n) || "•"; s.textContent = short(n) + (it.k === "on" ? " (on)" : it.k === "off" ? " (off)" : ""); b.append(e, s);
+      e.append(ico(typed(it) ? "edit" : sw(it) ? (it.k === "on" ? "on" : "off") : pic(n) || "dot")); s.textContent = short(n) + (it.k === "on" ? " (on)" : it.k === "off" ? " (off)" : ""); b.append(e, s);
       if (key(it) === sel) b.classList.add("sel"); b.onclick = () => choose(it, b); ls.appendChild(b);
     });
     if (!ls.children.length) ls.innerHTML = "<p>No buttons on this screen.</p>";
