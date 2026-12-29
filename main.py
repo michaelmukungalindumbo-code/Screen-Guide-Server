@@ -5442,7 +5442,7 @@ _LIKE_WEB = re.compile(r"^https?://([a-z0-9-]+(?:\.[a-z0-9-]+)+)(/[\w./~-]*)?$")
 def _like_web(at: int, url: str, n: int):
     """{"at", "url"}: the step the page is open at, or None: no page, not one of ours, or the steps are not the posted ones."""
     m = _LIKE_WEB.match(url) if len(url) <= 200 else None
-    if not m or not 0 < at < n or re.search(r"\d{5}", url) or not any(m.group(1) == x or m.group(1).endswith("." + x) for x in _LIKE_SITES):
+    if not m or not 0 <= at < n or re.search(r"\d{5}", url) or not any(m.group(1) == x or m.group(1).endswith("." + x) for x in _LIKE_SITES):
         return None
     return {"at": at, "url": url}
 
