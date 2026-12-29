@@ -699,7 +699,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.28.7"
+SERVER_VERSION = "1.28.8"
 
 
 @app.get("/health")
@@ -5430,10 +5430,36 @@ async def admin_status(key: str = "", hide: str = "", show: str = ""):
 _LIKE_KEEP = 5000
 _LIKE_LOCK = asyncio.Lock()   # two at the same moment: both count
 _LIKE_PKG = re.compile(r"^[A-Za-z][\w]*(\.[A-Za-z_][\w]*)+$")
+# 1.28.8 (the owner, 29 Dec, "I'm talking about the whole feature"; he chose A): the results decide. How many phones that got the task tried it, and
+# how many came to its end; a task that most people cannot finish is "weak", and the app leaves it out of everyone's list but the maker's.
+_LIKE_ENOUGH = 4
+# A task on a website opens the page itself. A stranger's guide must never lead first-time users to a stranger's website, so only these (and what
+# is under them) are ever passed on; for all others the guide shows the way, as it was taught. No user, no "?", no long number.
+# A port may be there: ECZ's own results page is at estatements.exams-council.org.zm:8000.
+_LIKE_SITES = ("gov.zm", "ac.zm", "edu.zm", "exams-council.org.zm")
+_LIKE_WEB = re.compile(r"^https?://([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?::\d{2,5})?(/[\w./~-]*)?$")
+
+
+def _like_web(at: int, url: str, n: int):
+    """{"at", "url"}: the step the page is open at, or None: no page, not one of ours, or the steps are not the posted ones."""
+    m = _LIKE_WEB.match(url) if len(url) <= 200 else None
+    if not m or not 0 <= at < n or re.search(r"\d{5}", url) or not any(m.group(1) == x or m.group(1).endswith("." + x) for x in _LIKE_SITES):
+        return None
+    return {"at": at, "url": url}
 
 
 class LikeIn(BaseModel):
     on: bool = True
+
+
+class LikePosted(BaseModel):
+    at: int = 0
+    url: str = ""
+    n: int = 0       # how many steps the phone posted
+
+
+class LikeRan(BaseModel):
+    done: bool = False
 
 
 def _like_app(d: dict) -> str:
@@ -5443,7 +5469,11 @@ def _like_app(d: dict) -> str:
 
 
 def _like_item(sid: str, d: dict, k: dict, me: str) -> dict:
-    out = {"id": sid, "likes": len(k.get("by", [])), "liked": me in k.get("by", []), "app": _like_app(d)}
+    tried, done = len(k.get("tried", [])), len(k.get("done", []))
+    out = {"id": sid, "likes": len(k.get("by", [])), "liked": me in k.get("by", []), "app": _like_app(d), "tried": tried, "done": done,
+           "weak": tried >= _LIKE_ENOUGH and done * 2 < tried}
+    if k.get("web"):
+        out["web"] = k["web"]
     if d.get("by") == me:
         out["views"] = int(k.get("views", 0))
     return out
@@ -5461,14 +5491,14 @@ async def like_list(x_app_token: str = Header(default=""), x_install_id: str = H
     return {"items": [_like_item(sid, d, kept.get(sid) or {}, me) for sid, d in posted if not d.get("hidden")]}
 
 
-async def _like_change(sid: str, me: str, change) -> dict:
+async def _like_change(sid: str, me: str, change, maker: bool = False) -> dict:
     sid = _norm_code(sid)
     async with _LIKE_LOCK:
         d = await _gdb(_store.kv_get, "status", sid)
         if not d or d.get("hidden"):
             raise HTTPException(404, "This task is no longer posted.")
         k = await _gdb(_store.kv_get, "likes", sid) or {}
-        new = change(k) if me != d.get("by") else None   # the maker's own do not count
+        new = change(k, d) if (me == d.get("by")) == maker else None   # the maker's own do not count
         if new:
             await _gdb(_store.kv_put, "likes", sid, new)
         return _like_item(sid, d, new or k, me)
@@ -5478,7 +5508,7 @@ async def _like_change(sid: str, me: str, change) -> dict:
 async def like_seen(sid: str, x_app_token: str = Header(default=""), x_install_id: str = Header(default="")):
     """This phone opened the task's page. Once for each phone."""
     me = _hash(_check(x_app_token, x_install_id))
-    return await _like_change(sid, me, lambda k: None if me in k.get("seen", []) else
+    return await _like_change(sid, me, lambda k, d: None if me in k.get("seen", []) else
                               {**k, "seen": (k.get("seen", []) + [me])[-_LIKE_KEEP:], "views": int(k.get("views", 0)) + 1})
 
 
@@ -5486,8 +5516,31 @@ async def like_seen(sid: str, x_app_token: str = Header(default=""), x_install_i
 async def like_set(sid: str, body: LikeIn, x_app_token: str = Header(default=""), x_install_id: str = Header(default="")):
     """Like it, or no more."""
     me = _hash(_check(x_app_token, x_install_id))
-    return await _like_change(sid, me, lambda k: None if (me in k.get("by", [])) == body.on else
+    return await _like_change(sid, me, lambda k, d: None if (me in k.get("by", [])) == body.on else
                               {**k, "by": [x for x in k.get("by", []) if x != me] + ([me] if body.on else [])})
+
+
+def _like_ran(k: dict, me: str, end: bool):
+    """The numbers with this phone's try in them, or None: known already."""
+    tried, done = k.get("tried", []), k.get("done", [])
+    if me in done or (me in tried and not end):
+        return None
+    return {**k, "tried": (tried + ([] if me in tried else [me]))[-_LIKE_KEEP:], "done": (done + ([me] if end else []))[-_LIKE_KEEP:]}
+
+
+@app.post("/likes/{sid}/ran")
+async def like_ran(sid: str, body: LikeRan, x_app_token: str = Header(default=""), x_install_id: str = Header(default="")):
+    """This phone followed the task: to its end, or it was stopped on the way. Once for each phone; an end reached later counts."""
+    me = _hash(_check(x_app_token, x_install_id))
+    return await _like_change(sid, me, lambda k, d: _like_ran(k, me, body.done))
+
+
+@app.post("/likes/{sid}/posted")
+async def like_posted(sid: str, body: LikePosted, x_app_token: str = Header(default=""), x_install_id: str = Header(default="")):
+    """Its maker has just posted it, or posted it again: the page it opens, and the count of who finished it starts afresh."""
+    me = _hash(_check(x_app_token, x_install_id))
+    return await _like_change(sid, me, lambda k, d: {**k, "tried": [], "done": [],
+                              "web": _like_web(body.at, body.url, body.n) if body.n == len(d.get("steps", [])) else None}, maker=True)
 # ---- The end of likes ----
 
 
@@ -6713,7 +6766,7 @@ async def privacy():
 <ul>
 <li><b>Smart guide.</b> If you turn it on, the words on your screen are sent to our server and an AI service while you follow a guide, so it can choose the next button. When you ask how to do something, or which app can do it, the names of your apps are also sent, so the helper can choose an app you already have or name one to install (never banking or money apps).</li>
 <li><b>Screen pictures.</b> Only if you agree: when you tap Help during a guide, or when the screen has buttons without words (an app that draws its own buttons, or an icon like +), a picture of your screen is sent the same way. Never on bank, money or password screens. You can turn this off in Settings.</li>
-<li><b>Guides you share.</b> If you teach a task and tap Share, the task name and the buttons you tapped (as shown to you before you share) are kept on our server under a 6-letter code, so anyone with the link can follow them. Password boxes, money apps, long numbers and email addresses are never recorded. For a task you post in Shared tasks, we count how many phones looked at it, got it and like it, with that random number and never a name; you see those counts.</li>
+<li><b>Guides you share.</b> If you teach a task and tap Share, the task name and the buttons you tapped (as shown to you before you share) are kept on our server under a 6-letter code, so anyone with the link can follow them. Password boxes, money apps, long numbers and email addresses are never recorded. For a task you post in Shared tasks, we count how many phones looked at it, got it, like it and followed it to the end, with that random number and never a name. Everyone sees the likes and how many finished it; only you see how many looked. If the task is on a website, the address of its first page is kept with it.</li>
 <li><b>Finished Smart guides.</b> When a Smart guide finishes, the names of the buttons you tapped (only those) are kept with the task and your phone's make and kind, so the next person with the same kind of phone gets the guide at once. A path is given to others only after two different phones did it the same way. Never in Incognito.</li>
 <li><b>Read button.</b> When you tap it, the words on that screen (long numbers removed) are sent to get an explanation in your language. Never on password, banking or mobile money screens.</li>
 <li><b>Live help.</b> Only when you start it and send the link: the person you sent it to sees your screen, and can point where to tap. They can never tap for you. You choose each time how they see it: only the words on your screen, drawn as boxes; or a picture of your screen, each time it changes (Android 11 and later). A picture shows what you see, also photos and messages, so choose it only for someone you trust. Never password, bank or mobile money screens. Long numbers and codes are hidden or painted over on your phone before anything is sent; ScreenGuide cannot do that for numbers inside a photo. Nothing is sent before they open the link. Stop it any time; it is kept in the server's memory only, a picture only until the next ones come, and ends by itself. You and your helper can also send each other short voice notes. ScreenGuide records only after you tap to speak, and sends it only when you tap Send; the last three each way are kept in the server's memory until live help ends. No AI hears them.</li>
