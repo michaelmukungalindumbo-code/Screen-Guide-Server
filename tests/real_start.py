@@ -29,7 +29,8 @@ with TestClient(main.app) as c:   # runs the startup and shutdown hooks too
     jpg = b"\xff\xd8\xff" + bytes(range(256)) * 200
     live = c.post("/live/start", headers=h).json(); at = "/live/" + live["id"]; page = c.get(at)
     assert page.status_code == 200 and "Help on their phone (ScreenGuide)" in page.text and live["id"] in page.text
-    assert c.get(at + "/view").json() == {"v": 0, "screen": None, "phone_ago": 0, "pic": 0}
+    # 1.28.5 (their answers, what is on their screen, whether they speak now): four more things in the same answer
+    assert c.get(at + "/view").json() == {"v": 0, "screen": None, "phone_ago": 0, "pic": 0, "answers": [], "answer": 0, "shown": 0, "speaking": 0}
     body = {"key": live["key"], "screen": {"app": "Clock", "ratio": 2, "items": [{"t": "Alarm", "k": "tap", "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.1}]}, "pic": base64.b64encode(jpg).decode()}
     r = c.post(at + "/screen", json=body, headers=h); assert r.status_code == 200 and r.json() == {"point": None, "helper": True}, r.text
     seen = c.get(at + "/view").json(); assert seen["pic"] == 1 and seen["screen"]["items"][0]["t"] == "Alarm"
@@ -41,6 +42,11 @@ with TestClient(main.app) as c:   # runs the startup and shutdown hooks too
     t0 = time.time(); r = c.post(at + "/screen", json={"key": live["key"], "last_point": 1, "wait": 0.4}, headers=h).json(); assert r == {"point": None, "helper": True} and 0.3 < time.time() - t0 < 3
     t0 = time.time(); assert c.get(at + "/view", params={"v": 0, "wait": 5}).json()["v"] == 1 and time.time() - t0 < 1
     assert c.get(at + "/pic/7").status_code == 404 and c.get(at + "/pic/x").status_code == 422 and c.get("/live/none/pic/1").status_code == 404
+    # 1.28.5: they answer, with one tap or a voice note; the helper speaks too
+    m4a = b"\x00\x00\x00\x20ftypM4A " + bytes(range(256)) * 20
+    assert c.post(at + "/answer", json={"key": live["key"], "voice": base64.b64encode(m4a).decode()}, headers=h).json() == {"ok": True}
+    w = c.get(at + "/view", params={"v": 1, "a": 0, "sh": 0, "sp": 0}).json(); r = c.get(at + "/voice/%d" % w["answers"][0]["voice"]); assert r.content == m4a and r.headers["content-type"] == "audio/mp4"
+    assert c.post(at + "/point", json={"voice": base64.b64encode(m4a).decode()}).status_code == 200 and c.post(at + "/point", json={"voice": "eA=="}).status_code == 400
     assert c.post(at + "/screen", json={**body, "key": "wrong"}, headers=h).status_code == 403
     c.post(at + "/screen", json={"key": live["key"], "screen": {"private": True, "app": "a bank"}}, headers=h); assert c.get(at + "/pic/1").status_code == 404 and c.get(at + "/view").json()["pic"] == 0
     c.post(at + "/end", json={"key": live["key"]}, headers=h); assert c.get(at + "/view").status_code == 404 and c.get(at).status_code == 404

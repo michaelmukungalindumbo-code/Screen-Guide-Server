@@ -699,7 +699,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.28.4"
+SERVER_VERSION = "1.28.5"
 
 
 @app.get("/health")
@@ -4714,9 +4714,12 @@ async def admin_shares(key: str = "", promote: str = "", by: str = "", keywords:
 # 1.28.3 (the owner, 29 Dec: "Why can't the get help feature work like proper screen share?"): or as a picture of the screen, each time it
 # changes, when the person chose that in the app (v0.177). The phone paints over long numbers and codes before it sends one, and sends none
 # of a password, bank or money screen. Only the newest two are kept, in memory, while the helper is there. Never logged, never saved.
+# 1.28.5 (the owner, 29 Dec: "how can the person receiving instructions communicate", "voice notes can do"): both can speak. A voice note goes to
+# the other one at once; the newest three each way are kept, in memory only, until live help ends. The person can also answer with one tap.
 LIVE: dict = {}
 _LIVE_IDLE, _LIVE_MAX = 15 * 60, 2 * 3600
 _LIVE_PIC, _LIVE_PICS, _LIVE_AWAY = 300_000, 60_000_000, 60   # one picture; all of them together; seconds without the helper
+_LIVE_VOICE, _LIVE_VOICES = 500_000, 3   # one voice note (a minute is about 200 KB); how many are kept each way
 
 
 def _live_tidy(now: float) -> None:
@@ -4737,6 +4740,27 @@ def _live_pics_tidy(now: float) -> None:
         if size <= _LIVE_PICS:
             break
         size -= sum(len(p[1]) for p in s["pics"].values()); s["pics"] = {}
+
+
+def _live_sound(b64: str):
+    """A voice note as (kind, bytes); None when it is not one, or too long. m4a from the app and from iPhones, webm or ogg from browsers."""
+    if not b64 or len(b64) > _LIVE_VOICE * 4 // 3 + 4:
+        return None
+    try:
+        raw = base64.b64decode(b64, validate=True)
+    except ValueError:
+        return None
+    kind = "audio/mp4" if raw[4:8] == b"ftyp" else "audio/webm" if raw[:4] == b"\x1a\x45\xdf\xa3" else "audio/ogg" if raw[:4] == b"OggS" else ""
+    return (kind, raw) if kind and len(raw) > 200 else None
+
+
+def _live_keep(s: dict, who: str, sound) -> int:
+    """Keeps a voice note of the helper or the phone, lets the oldest go, and returns its number."""
+    s["notes"] += 1
+    s["voice"][s["notes"]] = (who, *sound)
+    for n in [n for n, v in s["voice"].items() if v[0] == who][:-_LIVE_VOICES]:
+        s["voice"].pop(n)
+    return s["notes"]
 
 
 async def _live_wait(s: dict, who: str, ready, seconds: float) -> None:
@@ -4771,6 +4795,7 @@ class LiveScreen(BaseModel):
     key: str
     screen: dict | None = None
     last_point: int = 0
+    shown: int = 0          # app v0.180: what the helper pointed at last is on their screen now
     wait: float = 0         # app v0.179: nothing to send, so keep the line open this many seconds for what the helper points at
     pic: str = ""           # app v0.177: the picture that goes with this screen, if they chose to show it
 
@@ -4783,6 +4808,14 @@ class LivePoint(BaseModel):
     label: str = ""
     say: str = ""
     spot: bool = False      # a place on the picture where the phone names no button
+    voice: str = ""         # the helper speaks (1.28.5)
+
+
+class LiveAnswer(BaseModel):   # app v0.180: the person being helped
+    key: str
+    say: str = ""
+    voice: str = ""
+    speaking: bool = False  # they are recording now
 
 
 def _live_clean_screen(sc: dict) -> dict:
@@ -4810,6 +4843,7 @@ async def live_start(x_app_token: str = Header(default=""), x_install_id: str = 
         raise HTTPException(429, "Please stop your other live help first.")
     lid, key = secrets.token_urlsafe(12), secrets.token_urlsafe(18)
     LIVE[lid] = {"key": key, "by": _hash(install_id), "created": now, "seen": now, "helper_seen": 0.0, "screen": None, "v": 0, "pics": {},
+                 "voice": {}, "notes": 0, "answers": [], "answer": 0, "speaking": 0.0, "shown": 0,
                  "points": [], "pt": 0, "ended": False, "pt_times": deque()}
     STATS["live_started"] += 1
     return {"id": lid, "key": key, "url": PUBLIC_URL + "/live/" + lid}
@@ -4823,6 +4857,8 @@ async def live_screen(lid: str, body: LiveScreen, x_app_token: str = Header(defa
     if not hmac.compare_digest(body.key.encode(), s["key"].encode()):
         raise HTTPException(403, "Not allowed.")
     now = time.time(); s["seen"] = now
+    if s["shown"] < body.shown <= s["pt"]:
+        s["shown"] = body.shown
     if isinstance(body.screen, dict):
         s["screen"] = _live_clean_screen(body.screen); s["v"] += 1
         pic = None if s["screen"].get("private") else _live_picture(body.pic)
@@ -4846,22 +4882,54 @@ async def live_end(lid: str, body: LiveScreen, x_app_token: str = Header(default
     _check(x_app_token, x_install_id)
     s = LIVE.get(lid)
     if s and hmac.compare_digest(body.key.encode(), s["key"].encode()):
-        s["ended"] = True; s["screen"] = None; s["pics"] = {}
+        s["ended"] = True; s["screen"] = None; s["pics"] = {}; s["voice"] = {}; s["answers"] = []
     return {"ok": True}
 
 
+@app.post("/live/{lid}/answer")
+async def live_answer(lid: str, body: LiveAnswer, x_app_token: str = Header(default=""), x_install_id: str = Header(default="")):
+    """The person being helped answers: a few words, or a voice note."""
+    _check(x_app_token, x_install_id)
+    s = _live(lid)
+    if not hmac.compare_digest(body.key.encode(), s["key"].encode()):
+        raise HTTPException(403, "Not allowed.")
+    now = time.time(); s["seen"] = now
+    s["speaking"] = now if body.speaking else 0.0
+    say = re.sub(r"\s+", " ", body.say).strip()[:160]; sound = _live_sound(body.voice)
+    if body.voice and not sound:
+        raise HTTPException(400, "That voice note could not be sent. Try a shorter one.")
+    if say or sound:
+        s["answer"] += 1
+        s["answers"] = (s["answers"] + [{"id": s["answer"], "say": say, "voice": _live_keep(s, "phone", sound) if sound else 0}])[-5:]
+        STATS["live_answers"] += 1
+    return {"ok": True}
+
+
+@app.get("/live/{lid}/voice/{n}")
+async def live_voice(lid: str, n: int):
+    """One voice note, for the other side."""
+    v = _live(lid)["voice"].get(n)
+    if not v:
+        raise HTTPException(404, "That voice note is gone.")
+    from fastapi.responses import Response
+    return Response(content=v[2], media_type=v[1], headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+
 @app.get("/live/{lid}/view")
-async def live_view(lid: str, v: int = 0, wait: float = 0):
+async def live_view(lid: str, v: int = 0, wait: float = 0, a: int = -1, sh: int = -1, sp: int = -1):
     """The helper's page asks for the screen; with wait, the answer comes when there is a new one."""
     s = _live(lid)
     now = time.time(); s["helper_seen"] = now
+    # a, sh, sp (1.28.5): the last answer, the last point shown and "speaking" that this page knows of; -1: a page from before
+    speaks = lambda: int(time.time() - s["speaking"] < 70)
     if wait > 0 and s["v"] == v:
-        await _live_wait(s, "helper_seen", lambda: s["v"] != v, wait)
+        await _live_wait(s, "helper_seen", lambda: s["v"] != v or a >= 0 and s["answer"] != a or sh >= 0 and s["shown"] != sh or sp >= 0 and speaks() != sp, wait)
         if s["ended"]:
             raise HTTPException(404, "This live help has ended.")
         now = time.time(); s["helper_seen"] = now
     return JSONResponse({"v": s["v"], "screen": s["screen"] if s["v"] != v else None, "phone_ago": int(now - s["seen"]),
-                         "pic": s["v"] if s["v"] in s["pics"] else 0})
+                         "pic": s["v"] if s["v"] in s["pics"] else 0, "answers": [x for x in s["answers"] if x["id"] > a] if a >= 0 else [],
+                         "answer": s["answer"], "shown": s["shown"], "speaking": speaks()})
 
 
 @app.get("/live/{lid}/pic/{n}")
@@ -4884,10 +4952,16 @@ async def live_point(lid: str, body: LivePoint):
     say = re.sub(r"\s+", " ", body.say).strip()[:160]
     label = re.sub(r"\s+", " ", body.label).strip()[:80]
     has_box = 0 <= body.x <= 1 and 0 <= body.y <= 1 and 0 < body.w <= 1 and 0 < body.h <= 1
-    if not has_box and not say:
+    sound = _live_sound(body.voice)
+    if body.voice and not sound:
+        raise HTTPException(400, "That voice note could not be sent. Try a shorter one.")
+    if not has_box and not say and not sound:
         raise HTTPException(400, "Tap a box on their screen, or type a message.")
     s["pt"] += 1
     p = {"id": s["pt"], "say": say, "label": label}
+    if sound:
+        p["voice"] = _live_keep(s, "helper", sound); STATS["live_voices"] += 1
+        p["say"] = say or "Your helper sent a voice note. Update ScreenGuide to hear it."   # for an app before v0.180, which only has words
     if has_box:
         p.update(x=body.x, y=body.y, w=body.w, h=body.h)
         if body.spot:
@@ -4923,6 +4997,12 @@ main{max-width:480px;margin:0 auto;padding:14px 14px 150px}h1{font-size:21px;mar
 .text{justify-content:flex-start;text-align:left;font-weight:400;color:var(--mute);pointer-events:none;padding:0}
 .sw{background:none;cursor:pointer}.sw u{display:block;width:38px;height:22px;border-radius:11px;background:var(--off);position:relative}.sw u:after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:8px;background:#fff}.sw.on u{background:var(--green)}.sw.on u:after{left:19px}
 .used .how{display:none}
+#mic,#no,#anx{flex:none;width:48px;height:48px;border:1px solid var(--line);border-radius:24px;background:var(--soft);color:var(--ink);font-size:20px;padding:0}#no{width:auto;padding:0 16px;font:700 15px system-ui;background:none}
+#rec{display:flex;gap:8px;align-items:center;max-width:480px;margin:0 auto}#rec b{flex:1;font-size:16px}#rec b:before{content:"";display:inline-block;width:12px;height:12px;border-radius:6px;background:#D3392B;margin-right:9px;animation:bl 1s infinite}@keyframes bl{50%{opacity:.25}}
+#yes{font:700 15px system-ui;padding:0 22px;min-height:48px;border:0;border-radius:24px;background:var(--green);color:#fff}@media(prefers-color-scheme:dark){#yes{color:#0E1416}}
+#an{display:flex;gap:10px;align-items:center;max-width:480px;margin:0 auto 8px;background:var(--soft);border:1.5px solid var(--green);border-radius:20px;padding:8px 8px 8px 16px}#an div{flex:1;font-weight:600;font-size:17px;overflow-wrap:anywhere}#an small{display:block;font-weight:400;font-size:13.5px;color:var(--mute)}#an button{flex:none}
+#play{min-height:48px;padding:0 18px;border:0;border-radius:24px;background:var(--green);color:#fff;font:700 15px system-ui}@media(prefers-color-scheme:dark){#play{color:#0E1416}}
+[hidden]{display:none!important}@media(prefers-reduced-motion:reduce){#rec b:before{animation:none}}
 #ph.pic{border-width:4px;border-radius:22px;background:#000;cursor:pointer}#ph img{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-drag:none}
 .hit{position:absolute;background:none;border:0;padding:0;margin:0;border-radius:9px;cursor:pointer}.spot{position:absolute;border-radius:50%;pointer-events:none}
 .sel{outline:4px solid var(--ring);outline-offset:1px;z-index:5}.ic{font-size:17px;line-height:1}
@@ -4948,9 +5028,11 @@ button:focus-visible,input:focus-visible,.b:focus-visible{outline:3px solid var(
 <div class="seg" role="group" aria-label="How to see it"><button id="s1" aria-pressed="true">Their screen</button><button id="s2" aria-pressed="false">List of buttons</button></div>
 <div id="ph"></div><div id="ls" hidden></div>
 <details><summary>What can I see?</summary><span id="see">Only the words on their screen, never pictures. Their passwords and money apps are never shown. Long numbers show as ••••. They can stop at any time.</span></details></main>
-<div id="bar"><div id="q"></div><form id="f"><input id="say" maxlength="160" aria-label="Write to them" placeholder="Write to them"><button id="go">Send</button></form></div><div id="ok" role="status"></div>
+<div id="bar"><div id="an" role="status" hidden><div><small>They answer</small><span id="ant"></span></div><button id="play" type="button" hidden>▶ Listen</button><button id="anx" type="button" aria-label="Close">✕</button></div>
+<div id="q"></div><form id="f"><input id="say" maxlength="160" aria-label="Write to them" placeholder="Write to them"><button id="mic" type="button" aria-label="Speak to them">🎤</button><button id="go">Send</button></form>
+<div id="rec" role="status" hidden><b id="rt">Speak now</b><button id="no" type="button">Cancel</button><button id="yes" type="button">Send</button></div></div><div id="ok" role="status"></div>
 <script>
-const ID = "__ID__"; let v = 0, screen = null, sel = "", list = false, over = false, shot = null, lost = 0;
+const ID = "__ID__"; let v = 0, screen = null, sel = "", list = false, over = false, shot = null, lost = 0, an = 0, seen = 0, sp = 0, last = 0, lastRing = false;
 const $ = i => document.getElementById(i), ph = $("ph"), ls = $("ls"), st = $("st");
 const key = it => it.t + "|" + it.x + "|" + it.y, typed = it => it.k === "box", sw = it => it.k === "on" || it.k === "off" || it.k === "switch";
 const pics = [[/^(back|navigate up|go back)$/i, "←"], [/^(close|dismiss|clear.*|cancel)$/i, "✕"], [/search/i, "🔍"], [/^(more options|menu|more|options|open navigation drawer|customi[sz]e and control.*)$/i, "⋮"], [/^(send|send sms)$/i, "➤"], [/^((voice|phone) )?call\\b/i, "📞"], [/^voice (search|input|typing|message)|speak|microphone/i, "🎤"], [/^(open |navigation |show )*(navigation )?drawer$/i, "☰"], [/^send (a )?message\\b/i, "💬"],
@@ -5041,13 +5123,38 @@ async function load(n) {
   const im = new Image(); im.alt = "Their screen"; im.draggable = false; im.src = "/live/" + ID + "/pic/" + n;
   try { await Promise.race([im.decode(), new Promise((_, no) => setTimeout(no, 15000))]); lost = 0; return im; } catch (e) { lost++; return null; }
 }
-async function point(it, say) {
+// Their answer: a few words, or a voice note that plays by itself (and again with Listen)
+let au = null;
+function answer(x) {
+  $("ant").textContent = x.voice ? "A voice note" : "“" + x.say + "”"; $("play").hidden = !x.voice; $("an").hidden = false; if (navigator.vibrate) navigator.vibrate(120);
+  if (au) au.pause(); au = x.voice ? new Audio("/live/" + ID + "/voice/" + x.voice) : null; if (au && !rec) au.play().catch(() => {});
+}
+$("play").onclick = () => { if (au) { au.currentTime = 0; au.play().catch(() => ok("Could not play it. Try again.")); } }; $("anx").onclick = () => { if (au) au.pause(); $("an").hidden = true; };
+// Speaking to them: tap the microphone, speak, tap Send
+let rec = null, wanted = false, recAt = 0, recT = 0;
+const recShow = on => { $("rec").hidden = !on; $("f").hidden = $("q").hidden = on; };
+const recTime = () => { const t = Math.floor((Date.now() - recAt) / 1000); $("rt").textContent = "Speak now  0:" + String(t).padStart(2, "0"); if (t >= 59) recEnd(true); };
+function recEnd(send) { wanted = send; clearInterval(recT); recShow(false); if (rec && rec.state !== "inactive") rec.stop(); }
+$("mic").hidden = !(window.MediaRecorder && navigator.mediaDevices);
+$("mic").onclick = async () => {
+  if (over || rec) return;
+  let m; try { m = await navigator.mediaDevices.getUserMedia({audio: true}); } catch (e) { ok("Allow the microphone for this page, then tap it again."); return; }
+  if (au) au.pause();
+  const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"].find(t => MediaRecorder.isTypeSupported(t)), parts = [];
+  rec = new MediaRecorder(m, type ? {mimeType: type, audioBitsPerSecond: 24000} : {}); rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
+  rec.onstop = () => { m.getTracks().forEach(t => t.stop()); rec = null; if (!wanted) return;
+    const f = new FileReader(); f.onload = () => point(null, "", f.result.split(",")[1]); f.readAsDataURL(new Blob(parts)); };
+  recAt = Date.now(); recShow(true); recTime(); recT = setInterval(recTime, 250); rec.start();
+};
+$("yes").onclick = () => recEnd(true); $("no").onclick = () => recEnd(false);
+async function point(it, say, voice) {
   if (over) return;
-  const body = it ? {x: it.x, y: it.y, w: it.w, h: it.h, label: it.t || "", say, spot: it.k === "spot"} : {say};
+  const body = it ? {x: it.x, y: it.y, w: it.w, h: it.h, label: it.t || "", say, spot: it.k === "spot"} : {say, voice: voice || ""};
   try {
     const r = await fetch("/live/" + ID + "/point", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    if (r.ok) { last = (await r.json()).id; lastRing = !!it; }
     if (r.ok) document.body.classList.add("used");   // they know how it works now: more room for the screen
-    ok(r.ok ? (it ? "The ring is on " + (name(it) ? "“" + some(short(name(it))) + "”" : typed(it) ? "the box to type in" : it.k === "spot" ? "that place" : "it") : "Sent: “" + some(say) + "”") : r.status === 429 ? "Wait a moment, then try again." : "Could not send. Try again.");
+    ok(r.ok ? (it ? "The ring is on " + (name(it) ? "“" + some(short(name(it))) + "”" : typed(it) ? "the box to type in" : it.k === "spot" ? "that place" : "it") : voice ? "Your voice note is sent" : "Sent: “" + some(say) + "”") : r.status === 429 ? "Wait a moment, then try again." : "Could not send. Try again.");
   } catch (e) { ok("No connection. Try again."); }
 }
 ["Scroll down", "Scroll up", "Go back", "Wait a moment", "Yes, that one", "Well done!"].forEach(t => { const b = document.createElement("button"); b.type = "button"; b.textContent = t; b.onclick = () => point(null, t); $("q").appendChild(b); });
@@ -5057,17 +5164,19 @@ let fail = false;
 async function tick() {
   fail = false;
   try {
-    const r = await fetch("/live/" + ID + "/view?wait=8&v=" + v);
+    const r = await fetch("/live/" + ID + "/view?wait=8&v=" + v + "&a=" + an + "&sh=" + seen + "&sp=" + sp);
     if (r.status === 404) { over = true; screen = shot = null; ph.className = ""; state("bad", "This live help has ended. Thank you for helping."); ph.style.height = ""; ph.innerHTML = '<div class="pv">Live help has ended<small>Ask them to start it again if they need more help.</small></div>'; ph.hidden = false; ls.hidden = true; $("bar").hidden = true; return; }
     if (!r.ok) throw new Error("" + r.status);
     const j = await r.json();
+    (j.answers || []).forEach(answer); an = j.answer || 0; sp = j.speaking || 0;
+    if ((j.shown || 0) !== seen) { seen = j.shown || 0; if (seen === last) ok(lastRing ? "✓ They see your ring" : "✓ They have it"); }   // told by their phone, before the next picture
     if (j.screen) {
       const im = j.pic ? await load(j.pic) : null;
       if (!j.pic || im || lost > 1) {   // a picture that is gone already: ask again, for the next one
         if (j.v !== v) sel = ""; screen = j.screen; shot = im; screen.pic = !!im; (screen.items || []).forEach(it => it.n = words(it.t || "")); v = j.v; $("see").textContent = im ? SEEN : SEE; draw();
       }
     }
-    if (j.phone_ago > 12) state("bad", "Their phone is not answering. Are they online?"); else if (!screen) state("", "Waiting for their screen…"); else state("on", screen.private ? "Connected" : screen.app === "Home screen" ? "They are on their home screen" : "They are in " + (screen.app || "an app"));
+    if (j.phone_ago > 12) state("bad", "Their phone is not answering. Are they online?"); else if (!screen) state("", "Waiting for their screen…"); else if (sp) state("on", "They are speaking to you…"); else state("on", screen.private ? "Connected" : screen.app === "Home screen" ? "They are on their home screen" : "They are in " + (screen.app || "an app"));
   } catch (e) { fail = true; state("bad", "No connection. Trying again…"); }
   setTimeout(tick, fail ? 1500 : 80);
 }
@@ -6534,7 +6643,7 @@ async def privacy():
 <li><b>Guides you share.</b> If you teach a task and tap Share, the task name and the buttons you tapped (as shown to you before you share) are kept on our server under a 6-letter code, so anyone with the link can follow them. Password boxes, money apps, long numbers and email addresses are never recorded.</li>
 <li><b>Finished Smart guides.</b> When a Smart guide finishes, the names of the buttons you tapped (only those) are kept with the task and your phone's make and kind, so the next person with the same kind of phone gets the guide at once. A path is given to others only after two different phones did it the same way. Never in Incognito.</li>
 <li><b>Read button.</b> When you tap it, the words on that screen (long numbers removed) are sent to get an explanation in your language. Never on password, banking or mobile money screens.</li>
-<li><b>Live help.</b> Only when you start it and send the link: the person you sent it to sees your screen, and can point where to tap. They can never tap for you. You choose each time how they see it: only the words on your screen, drawn as boxes; or a picture of your screen, each time it changes (Android 11 and later). A picture shows what you see, also photos and messages, so choose it only for someone you trust. Never password, bank or mobile money screens. Long numbers and codes are hidden or painted over on your phone before anything is sent; ScreenGuide cannot do that for numbers inside a photo. Nothing is sent before they open the link. Stop it any time; it is kept in the server's memory only, a picture only until the next ones come, and ends by itself.</li>
+<li><b>Live help.</b> Only when you start it and send the link: the person you sent it to sees your screen, and can point where to tap. They can never tap for you. You choose each time how they see it: only the words on your screen, drawn as boxes; or a picture of your screen, each time it changes (Android 11 and later). A picture shows what you see, also photos and messages, so choose it only for someone you trust. Never password, bank or mobile money screens. Long numbers and codes are hidden or painted over on your phone before anything is sent; ScreenGuide cannot do that for numbers inside a photo. Nothing is sent before they open the link. Stop it any time; it is kept in the server's memory only, a picture only until the next ones come, and ends by itself. You and your helper can also send each other short voice notes. ScreenGuide records only after you tap to speak, and sends it only when you tap Send; the last three each way are kept in the server's memory until live help ends. No AI hears them.</li>
 <li><b>Crash reports.</b> If the app crashes, it sends where in its own code it went wrong, the app version and your phone's make and kind. Never what was on your screen, and numbers and email addresses are removed.</li>
 <li><b>Test phones only: guide problems.</b> On test phones (or when "Show what ScreenGuide sees" is on), every guide is checked for problems, and a small picture of the screen is kept on the phone at each step. After the guide, a pop-up lists the problems, and they are sent to be fixed only if you tap Allow. What is sent: the names of the buttons on the screen, what ScreenGuide said, the kind of phone, and those pictures. Names, messages, numbers and any other words are removed from the text; the pictures are kept privately on the server for 48 hours, only for the AI fixer, and never published.</li>
 <li><b>Voice recordings</b> you make for the steps stay on your phone. Only the ScreenGuide owner can share recordings with everyone, and phones then download those.</li>
