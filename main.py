@@ -699,7 +699,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.28.3"
+SERVER_VERSION = "1.28.4"
 
 
 @app.get("/health")
@@ -4739,6 +4739,15 @@ def _live_pics_tidy(now: float) -> None:
         size -= sum(len(p[1]) for p in s["pics"].values()); s["pics"] = {}
 
 
+async def _live_wait(s: dict, who: str, ready, seconds: float) -> None:
+    """1.28.4 (the owner's test, 29 Dec: four seconds from a tap to the ring in the picture): both sides asked every second or two whether
+    there was something new. Now the line stays open until there is, at most this long. who: "seen" (the phone) or "helper_seen"."""
+    end = time.time() + min(max(seconds, 0), 8)
+    while not s["ended"] and not ready() and time.time() < end:
+        s[who] = time.time()
+        await asyncio.sleep(0.12)
+
+
 def _live_picture(b64: str):
     """A picture of their screen as (kind, bytes); None when it is not one, or too big."""
     if not b64 or len(b64) > _LIVE_PIC * 4 // 3 + 4:
@@ -4762,6 +4771,7 @@ class LiveScreen(BaseModel):
     key: str
     screen: dict | None = None
     last_point: int = 0
+    wait: float = 0         # app v0.179: nothing to send, so keep the line open this many seconds for what the helper points at
     pic: str = ""           # app v0.177: the picture that goes with this screen, if they chose to show it
 
 
@@ -4821,6 +4831,12 @@ async def live_screen(lid: str, body: LiveScreen, x_app_token: str = Header(defa
         _live_pics_tidy(now)
         if pic:
             STATS["live_pictures"] += 1
+    elif body.wait > 0:
+        there = now - s["helper_seen"] < 8   # the helper came, or left: the phone is told at once too
+        await _live_wait(s, "seen", lambda: any(p["id"] > body.last_point for p in s["points"]) or (time.time() - s["helper_seen"] < 8) != there, body.wait)
+        now = time.time()
+        if s["ended"]:
+            raise HTTPException(404, "This live help has ended.")
     newer = [p for p in s["points"] if p["id"] > body.last_point]
     return {"point": newer[-1] if newer else None, "helper": now - s["helper_seen"] < 8}
 
@@ -4835,10 +4851,15 @@ async def live_end(lid: str, body: LiveScreen, x_app_token: str = Header(default
 
 
 @app.get("/live/{lid}/view")
-async def live_view(lid: str, v: int = 0):
-    """The helper's page asks for the screen every second or two."""
+async def live_view(lid: str, v: int = 0, wait: float = 0):
+    """The helper's page asks for the screen; with wait, the answer comes when there is a new one."""
     s = _live(lid)
     now = time.time(); s["helper_seen"] = now
+    if wait > 0 and s["v"] == v:
+        await _live_wait(s, "helper_seen", lambda: s["v"] != v, wait)
+        if s["ended"]:
+            raise HTTPException(404, "This live help has ended.")
+        now = time.time(); s["helper_seen"] = now
     return JSONResponse({"v": s["v"], "screen": s["screen"] if s["v"] != v else None, "phone_ago": int(now - s["seen"]),
                          "pic": s["v"] if s["v"] in s["pics"] else 0})
 
@@ -4917,6 +4938,7 @@ details{margin:16px 2px 0;color:var(--mute);font-size:15px}summary{cursor:pointe
 #q{display:flex;gap:8px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}#q button{flex:none;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:20px;background:none;color:var(--ink);font:600 14.5px system-ui}
 form{display:flex;gap:8px}input{flex:1;min-width:0;font:16px system-ui;padding:12px 16px;border:1px solid var(--line);border-radius:24px;background:var(--bg);color:var(--ink)}
 #go{font:700 15px system-ui;padding:0 20px;min-height:48px;border:0;border-radius:24px;background:var(--green);color:#fff}
+#ok.top{bottom:auto;top:12px}
 #ok{position:fixed;left:50%;transform:translate(-50%,20px);bottom:134px;background:#23282B;color:#fff;font-weight:600;font-size:15px;padding:11px 18px;border-radius:22px;opacity:0;transition:.18s;pointer-events:none;max-width:88%;width:max-content;text-align:center}#ok.up{opacity:1;transform:translate(-50%,0)}
 button:focus-visible,input:focus-visible,.b:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){#ok{transition:none}}
@@ -4951,7 +4973,8 @@ function tidy(all) {
 const short = t => { const u = t.replace(/[\\s,;:+(]*•{4}[\\s)]*$/, ""); return /\\p{L}/u.test(u) ? u : t; }, some = t => t.length > 60 ? t.slice(0, 58).trim() + "…" : t;
 const pen = document.createElement("canvas").getContext("2d"), long = (t, px) => { pen.font = "600 " + px + "px system-ui"; return pen.measureText(t).width + 12; };
 function state(cls, t) { st.className = cls; st.lastElementChild.textContent = t; }
-let okT; function ok(t) { $("ok").textContent = t; $("ok").classList.add("up"); clearTimeout(okT); okT = setTimeout(() => $("ok").classList.remove("up"), 2600); }
+let okT; function ok(t) { $("ok").textContent = t; $("ok").classList.toggle("top", !!(screen && screen.pic && !list)); $("ok").classList.add("up");   // never over the button they just tapped
+  clearTimeout(okT); okT = setTimeout(() => $("ok").classList.remove("up"), 2600); }
 function choose(it, el) { sel = key(it); document.querySelectorAll(".sel").forEach(e => e.classList.remove("sel")); el.classList.add("sel"); point(it, ""); }
 function draw() {
   ph.className = screen && screen.pic && !list ? "pic" : ""; ph.hidden = list; ls.hidden = !list; ph.innerHTML = ls.innerHTML = "";
@@ -5030,10 +5053,13 @@ async function point(it, say) {
 ["Scroll down", "Scroll up", "Go back", "Wait a moment", "Yes, that one", "Well done!"].forEach(t => { const b = document.createElement("button"); b.type = "button"; b.textContent = t; b.onclick = () => point(null, t); $("q").appendChild(b); });
 $("f").onsubmit = e => { e.preventDefault(); const s = $("say"); if (s.value.trim()) { point(null, s.value.trim()); s.value = ""; } };
 const tab = l => { list = l; $("s1").setAttribute("aria-pressed", !l); $("s2").setAttribute("aria-pressed", l); draw(); }; $("s1").onclick = () => tab(false); $("s2").onclick = () => tab(true);
+let fail = false;
 async function tick() {
+  fail = false;
   try {
-    const r = await fetch("/live/" + ID + "/view?v=" + v);
+    const r = await fetch("/live/" + ID + "/view?wait=8&v=" + v);
     if (r.status === 404) { over = true; screen = shot = null; ph.className = ""; state("bad", "This live help has ended. Thank you for helping."); ph.style.height = ""; ph.innerHTML = '<div class="pv">Live help has ended<small>Ask them to start it again if they need more help.</small></div>'; ph.hidden = false; ls.hidden = true; $("bar").hidden = true; return; }
+    if (!r.ok) throw new Error("" + r.status);
     const j = await r.json();
     if (j.screen) {
       const im = j.pic ? await load(j.pic) : null;
@@ -5042,8 +5068,8 @@ async function tick() {
       }
     }
     if (j.phone_ago > 12) state("bad", "Their phone is not answering. Are they online?"); else if (!screen) state("", "Waiting for their screen…"); else state("on", screen.private ? "Connected" : screen.app === "Home screen" ? "They are on their home screen" : "They are in " + (screen.app || "an app"));
-  } catch (e) { state("bad", "No connection. Trying again…"); }
-  setTimeout(tick, screen && screen.pic ? 800 : 1500);
+  } catch (e) { fail = true; state("bad", "No connection. Trying again…"); }
+  setTimeout(tick, fail ? 1500 : 80);
 }
 window.onresize = draw; draw(); tick();
 </script></body></html>"""
