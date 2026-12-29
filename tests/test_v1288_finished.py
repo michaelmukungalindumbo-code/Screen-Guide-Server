@@ -29,7 +29,8 @@ assert of("maker") == {"id": sid, "likes": 1, "liked": False, "app": C, "tried":
 good = "https://www.exams-council.org.zm/results/"
 assert web(good) == {"at": 2, "url": good} and of("a")["web"] == {"at": 2, "url": good}; assert web("https://evil.example/", who="a") == {"at": 2, "url": good}, "someone else changes nothing"
 assert web("http://exams-council.org.zm") == {"at": 2, "url": "http://exams-council.org.zm"} and web("https://www.moh.gov.zm/a/b-c") and web("https://lms.unza.ac.zm/")
-for bad in ("", "https://eczresults.com/", "https://exams-council.org.zm.evil.com/", "https://evilexams-council.org.zm/", "https://notgov.zm/", "https://gov.zm@evil.com/", "https://evil.com/#.gov.zm", "https://a.gov.zm:8080/", "https://a.gov.zm/?next=evil.com",
+ecz = "https://estatements.exams-council.org.zm:8000/"; assert web(ecz) == {"at": 2, "url": ecz}, "ECZ's own results page (the owner's recording, 29 Dec)"
+for bad in ("", "https://eczresults.com/", "https://exams-council.org.zm.evil.com/", "https://evilexams-council.org.zm/", "https://notgov.zm/", "https://gov.zm@evil.com/", "https://evil.com/#.gov.zm", "https://evil.com:8000/a.gov.zm", "https://a.gov.zm:x/", "https://a.gov.zm:8000@evil.com/", "https://a.gov.zm/?next=evil.com",
             "javascript:alert(1)//a.gov.zm", "ftp://a.gov.zm/", "https://a.gov.zm/pupil/20261234567", "https://a.gov.zm/<b>", "https://A.gov.zm/ x", "https://a.gov.zm/" + "a" * 200): assert web(bad) is None, bad
 assert web(good, at=0)["at"] == 0, "it begins on the website"
 assert web(good, at=-1) is None and web(good, at=4) is None and web(good, n=3) is None, "other steps than the posted ones"; assert "web" not in of("a")

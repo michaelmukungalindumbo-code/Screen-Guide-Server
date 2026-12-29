@@ -5434,9 +5434,10 @@ _LIKE_PKG = re.compile(r"^[A-Za-z][\w]*(\.[A-Za-z_][\w]*)+$")
 # how many came to its end; a task that most people cannot finish is "weak", and the app leaves it out of everyone's list but the maker's.
 _LIKE_ENOUGH = 4
 # A task on a website opens the page itself. A stranger's guide must never lead first-time users to a stranger's website, so only these (and what
-# is under them) are ever passed on; for all others the guide shows the way, as it was taught. No port, no user, no "?", no long number.
+# is under them) are ever passed on; for all others the guide shows the way, as it was taught. No user, no "?", no long number.
+# A port may be there: ECZ's own results page is at estatements.exams-council.org.zm:8000.
 _LIKE_SITES = ("gov.zm", "ac.zm", "edu.zm", "exams-council.org.zm")
-_LIKE_WEB = re.compile(r"^https?://([a-z0-9-]+(?:\.[a-z0-9-]+)+)(/[\w./~-]*)?$")
+_LIKE_WEB = re.compile(r"^https?://([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?::\d{2,5})?(/[\w./~-]*)?$")
 
 
 def _like_web(at: int, url: str, n: int):
