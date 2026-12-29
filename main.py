@@ -699,7 +699,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.28.1"
+SERVER_VERSION = "1.28.2"
 
 
 @app.get("/health")
@@ -4828,6 +4828,9 @@ async def live_point(lid: str, body: LivePoint):
 
 # 1.28.1 (the owner, 28 Dec, a recording: "Are you sure the feature in this recording is polished?"): their screen as a phone that can be
 # read, with pictures for the small buttons; the same buttons as a list; words to send with one tap; and what went wrong, in plain words.
+# 1.28.2 (the owner's phone and tablet, 29 Dec): a phone number spelled out digit by digit was there to read, so numbers are hidden here as well (for
+# phones with an app before v0.176, which hides them before they are sent); "Voice call" had a microphone; names were cut with room beside them; and
+# he waited for a ring on the helper's own phone, while the other one stayed on ScreenGuide's page, which nobody sees.
 # The phone (app v0.171) knows this page by its title: "Help on their phone (ScreenGuide)" (LiveLook.ownPage).
 _LIVE_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Help on their phone (ScreenGuide)</title><style>
@@ -4850,6 +4853,7 @@ main{max-width:480px;margin:0 auto;padding:14px 14px 150px}h1{font-size:21px;mar
 .sw{background:none;cursor:pointer}.sw u{display:block;width:38px;height:22px;border-radius:11px;background:var(--off);position:relative}.sw u:after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:8px;background:#fff}.sw.on u{background:var(--green)}.sw.on u:after{left:19px}
 .sel{outline:4px solid var(--ring);outline-offset:1px;z-index:5}.ic{font-size:17px;line-height:1}
 .pv{padding:46px 22px;text-align:center;font-weight:600}.pv small{display:block;font-weight:400;color:var(--mute);margin-top:6px;font-size:15px}
+.pv .ask{display:inline-block;width:auto;min-height:48px;margin-top:16px;padding:0 22px;border:0;border-radius:24px;background:var(--green);color:#fff;font:700 15px system-ui}@media(prefers-color-scheme:dark){.pv .ask{color:#0E1416}}
 #ls{background:var(--card);border:1px solid var(--line);border-radius:22px;overflow:hidden}
 #ls button{display:flex;gap:12px;align-items:center;width:100%;min-height:54px;padding:8px 14px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:600 16px/1.25 system-ui;text-align:left}
 #ls button:last-child{border:0}#ls button em{flex:none;width:34px;height:34px;border-radius:10px;background:var(--soft);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:16px}#ls button.sel{outline-offset:-4px;border-radius:14px}
@@ -4865,7 +4869,7 @@ button:focus-visible,input:focus-visible,.b:focus-visible{outline:3px solid var(
 @media(prefers-reduced-motion:reduce){#ok{transition:none}}
 </style></head><body><main><h1>Help on their phone</h1>
 <div id="st" role="status"><i></i><span>Connecting…</span></div>
-<p class="how"><b>Tap what they should tap.</b> A ring shows it on their phone, and a voice says it. You can never tap for them.</p>
+<p class="how"><b>You are the helper. Tap what they should tap.</b> The ring shows on their phone, not on yours, and a voice says it. You can never tap for them.</p>
 <div class="seg" role="group" aria-label="How to see it"><button id="s1" aria-pressed="true">Their screen</button><button id="s2" aria-pressed="false">List of buttons</button></div>
 <div id="ph"></div><div id="ls" hidden></div>
 <details><summary>What can I see?</summary>Only the words on their screen, never pictures. Their passwords and money apps are never shown. Long numbers show as ••••. They can stop at any time.</details></main>
@@ -4874,10 +4878,25 @@ button:focus-visible,input:focus-visible,.b:focus-visible{outline:3px solid var(
 const ID = "__ID__"; let v = 0, screen = null, sel = "", list = false, over = false;
 const $ = i => document.getElementById(i), ph = $("ph"), ls = $("ls"), st = $("st");
 const key = it => it.t + "|" + it.x + "|" + it.y, typed = it => it.k === "box", sw = it => it.k === "on" || it.k === "off" || it.k === "switch";
-const pics = [[/^(back|navigate up|go back)$/i, "←"], [/^(close|dismiss|clear.*|cancel)$/i, "✕"], [/search/i, "🔍"], [/^(more options|menu|more|options|open navigation drawer|customi[sz]e and control.*)$/i, "⋮"], [/^(send|send sms)$/i, "➤"], [/voice|speak|micro/i, "🎤"],
-  [/camera/i, "📷"], [/attach/i, "📎"], [/emoji/i, "🙂"], [/^(home|open the home page)$/i, "⌂"], [/^(voice call|call|make a call)$/i, "📞"], [/video call/i, "📹"], [/settings/i, "⚙"], [/^(add|new.*|create.*)$/i, "＋"], [/share/i, "↗"], [/refresh|reload/i, "↻"]];
+const pics = [[/^(back|navigate up|go back)$/i, "←"], [/^(close|dismiss|clear.*|cancel)$/i, "✕"], [/search/i, "🔍"], [/^(more options|menu|more|options|open navigation drawer|customi[sz]e and control.*)$/i, "⋮"], [/^(send|send sms)$/i, "➤"], [/^((voice|phone) )?call\\b/i, "📞"], [/^voice (search|input|typing|message)|speak|microphone/i, "🎤"], [/^(open |navigation |show )*(navigation )?drawer$/i, "☰"], [/^send (a )?message\\b/i, "💬"],
+  [/camera/i, "📷"], [/attach/i, "📎"], [/emoji/i, "🙂"], [/^(home|open the home page)$/i, "⌂"], [/^make a call$/i, "📞"], [/video call/i, "📹"], [/^(qr|scan qr)\\b.*$/i, "▦"], [/^edit$/i, "✎"], [/^delete$/i, "🗑"], [/settings/i, "⚙"], [/^(add|new|create)\\b/i, "＋"], [/share/i, "↗"], [/refresh|reload/i, "↻"]];
 const pic = t => (pics.find(p => p[0].test(t)) || [])[1];
-const name = it => it.t === "(typed)" ? "" : it.t;
+const dots = "••••", hide = t => t.replace(/(^|\\D)\\d{4}(?=[-\\/.]\\d{1,2}[-\\/.]\\d{1,2}(?!\\d))/g, "$1" + dots).replace(/(\\d{1,2}[-\\/.]\\d{1,2}[-\\/.])\\d{4}(?!\\d)/g, "$1" + dots)
+  .replace(/\\d(?:[\\s\\u200b-\\u2015\\u202a-\\u202f\\u2060()\\-]{0,3}\\d){5,}(?![\\d:])/g, dots).replace(/\\d{3,4}\\.\\d{3,4}\\.\\d{3,4}/g, dots).replace(/\\d{4,}/g, dots);
+const words = t => hide(t.replace(/\\s+/g, " ").trim().replace(/[,.;]? double[- ]tap (?:and hold )?(?:to|for) [^,.;]*[.]?$/i, "")).replace(/[:,]\\s*$/, "").trim();
+const name = it => it.t === "(typed)" ? "" : it.n, plain = it => (name(it) || "").toLowerCase().replace(/[^\\p{L}\\p{N}•]/gu, "");
+const cover = (a, b) => { const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y); return w > 0 && h > 0 ? w * h / (a.w * a.h || 1) : 0; };
+// In the drawing only (the list has them all): a part of a button with the button's own words, and words that lie half under a button
+function tidy(all) {
+  const bs = all.filter(it => it.k === "tap"), size = it => it.w * it.h;
+  return all.filter((it, i) => {
+    if (it.k === "text") return !bs.some(b => { const c = cover(it, b); return c > .2 && c < .95; });
+    const n = plain(it); return it.k !== "tap" || !n || !bs.some(b => b !== it && size(b) < .3 && (size(b) > size(it) || size(b) === size(it) && all.indexOf(b) < i) && cover(it, b) > .8 && plain(b).includes(n));
+  });
+}
+// "Voice call, + ••••" is shown as "Voice call"; a hidden number alone stays as it is
+const short = t => { const u = t.replace(/[\\s,;:+(]*•{4}[\\s)]*$/, ""); return /\\p{L}/u.test(u) ? u : t; }, some = t => t.length > 60 ? t.slice(0, 58).trim() + "…" : t;
+const pen = document.createElement("canvas").getContext("2d"), long = (t, px) => { pen.font = "600 " + px + "px system-ui"; return pen.measureText(t).width + 12; };
 function state(cls, t) { st.className = cls; st.lastElementChild.textContent = t; }
 let okT; function ok(t) { $("ok").textContent = t; $("ok").classList.add("up"); clearTimeout(okT); okT = setTimeout(() => $("ok").classList.remove("up"), 2600); }
 function choose(it, el) { sel = key(it); document.querySelectorAll(".sel").forEach(e => e.classList.remove("sel")); el.classList.add("sel"); point(it, ""); }
@@ -4885,20 +4904,25 @@ function draw() {
   ph.hidden = list; ls.hidden = !list; ph.innerHTML = ls.innerHTML = "";
   if (!screen) { ph.style.height = ""; ph.innerHTML = '<div class="pv">Waiting for their screen…</div>'; ls.innerHTML = "<p>Waiting for their screen…</p>"; return; }
   if (screen.private) {
-    const own = screen.app === "your own page"; ph.style.height = "";
-    const d = document.createElement("div"); d.className = "pv"; d.textContent = own ? "You opened this link on the same phone" : screen.app === "ScreenGuide" ? "They are in ScreenGuide" : "They are on a private screen";
-    const s = document.createElement("small"); s.textContent = own ? "Open it on another phone, or send it to someone you trust." : "You will see the next screen as soon as they open it."; d.appendChild(s); (list ? ls : ph).appendChild(d); return;
+    const own = screen.app === "your own page", inside = screen.app === "ScreenGuide"; ph.style.height = "";
+    const d = document.createElement("div"); d.className = "pv"; d.textContent = own ? "You opened this link on the same phone" : inside ? "They are still in ScreenGuide" : "They are on a private screen";
+    const s = document.createElement("small"); s.textContent = own ? "Open it on another phone, or send it to someone you trust." : inside ? "You cannot see that app. Ask them to go to their home screen and open the app they need help with. Then you will see it here." : "You will see the next screen as soon as they open it."; d.appendChild(s);
+    if (inside) { const b = document.createElement("button"); b.className = "ask"; b.textContent = "Ask them now"; b.onclick = () => point(null, "Please go to your home screen, and open the app you need help with."); d.appendChild(b); } (list ? ls : ph).appendChild(d); return;
   }
   const W = ph.clientWidth || 340, H = W * (screen.ratio || 2); ph.style.height = (H + 14) + "px";
-  if (!list) [...screen.items].sort((a, b) => b.w * b.h - a.w * a.h).forEach(it => {
-    const tap = it.k !== "text", d = document.createElement(tap ? "button" : "div"), w = Math.max(tap ? 26 : 10, it.w * W), h = Math.max(tap ? 24 : 11, it.h * H);
+  const shown = list ? [] : tidy(screen.items);
+  if (!list) [...shown].sort((a, b) => b.w * b.h - a.w * a.h).forEach(it => {
+    const tap = it.k !== "text", d = document.createElement(tap ? "button" : "div"), h = Math.max(tap ? 24 : 16, it.h * H); let w = Math.max(tap ? 26 : 10, it.w * W);
+    const day = /^••••-\\d\\d-(\\d\\d)/.exec(name(it)), label = day ? String(+day[1]) : short(name(it)), icon = tap && !typed(it) && !sw(it) && w < 74 && h < 52 && pic(label);
+    // A short name with room beside it is not cut
+    if (!sw(it) && !typed(it) && !icon && h < 34) { const room = Math.min(W, ...shown.filter(o => o !== it && o.y < it.y + it.h && o.y + o.h > it.y && o.x > it.x + it.w / 2).map(o => o.x * W - 3)); w = Math.max(w, Math.min(long(label, tap ? 11 : 13), room - it.x * W)); }
     d.className = "b " + (sw(it) ? "sw" + (it.k === "on" ? " on" : "") : it.k); d.style.cssText = `left:${Math.min(it.x * W, W - w)}px;top:${Math.min(it.y * H, H - h)}px;width:${w}px;height:${h}px`;
-    const s = document.createElement("span"), n = name(it), p = pic(n);
+    const s = document.createElement("span"), n = name(it);
     if (sw(it)) { d.innerHTML = "<u></u>"; d.setAttribute("aria-label", (n || "Switch") + (it.k === "on" ? ", on" : ", off")); }
     else {
-      if (tap && !typed(it) && p && w < 74) { s.textContent = p; s.className = "ic"; d.setAttribute("aria-label", n); }
+      if (icon) { s.textContent = icon; s.className = "ic"; d.setAttribute("aria-label", n); }
       else {
-        const size = tap ? (w < 60 ? 10 : 12.5) : Math.max(9.5, Math.min(15, h * .72)); s.textContent = n || (typed(it) ? "Box to type in" : "Button"); d.style.fontSize = size + "px";
+        const size = tap ? (h < 34 ? 11 : w < 60 ? 10 : 12.5) : Math.max(9.5, Math.min(day ? 12 : 13, h * .72)); s.textContent = label || (typed(it) ? "Box to type in" : "Button"); const need = h < 34 && !typed(it) ? long(label, size) - 3 : 0; d.style.fontSize = (need > w ? Math.max(8.5, size * (w - 3) / (need - 9)) : size) + "px"; if (need > w) d.style.padding = "1px";
         s.style.webkitLineClamp = Math.max(1, Math.floor((h - (tap ? 2 : 0)) / (size * 1.15)));
       }
       d.appendChild(s);
@@ -4912,7 +4936,7 @@ function draw() {
     all.forEach(it => {
       const n = name(it) || (typed(it) ? "The box to type in" : sw(it) ? "A switch" : ""); if (!n || seen.has(n + Math.round(it.y * 50))) return; seen.add(n + Math.round(it.y * 50));
       const b = document.createElement("button"), e = document.createElement("em"), s = document.createElement("span");
-      e.textContent = typed(it) ? "✎" : sw(it) ? (it.k === "on" ? "◉" : "○") : pic(n) || "•"; s.textContent = n + (it.k === "on" ? " (on)" : it.k === "off" ? " (off)" : ""); b.append(e, s);
+      e.textContent = typed(it) ? "✎" : sw(it) ? (it.k === "on" ? "◉" : "○") : pic(n) || "•"; s.textContent = short(n) + (it.k === "on" ? " (on)" : it.k === "off" ? " (off)" : ""); b.append(e, s);
       if (key(it) === sel) b.classList.add("sel"); b.onclick = () => choose(it, b); ls.appendChild(b);
     });
     if (!ls.children.length) ls.innerHTML = "<p>No buttons on this screen.</p>";
@@ -4923,7 +4947,7 @@ async function point(it, say) {
   const body = it ? {x: it.x, y: it.y, w: it.w, h: it.h, label: it.t || "", say} : {say};
   try {
     const r = await fetch("/live/" + ID + "/point", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
-    ok(r.ok ? (it ? "The ring is on " + (name(it) ? "“" + name(it).slice(0, 40) + "”" : typed(it) ? "the box to type in" : "it") : "Sent: “" + say.slice(0, 40) + "”") : r.status === 429 ? "Wait a moment, then try again." : "Could not send. Try again.");
+    ok(r.ok ? (it ? "The ring is on " + (name(it) ? "“" + some(short(name(it))) + "”" : typed(it) ? "the box to type in" : "it") : "Sent: “" + some(say) + "”") : r.status === 429 ? "Wait a moment, then try again." : "Could not send. Try again.");
   } catch (e) { ok("No connection. Try again."); }
 }
 ["Scroll down", "Scroll up", "Go back", "Wait a moment", "Yes, that one", "Well done!"].forEach(t => { const b = document.createElement("button"); b.type = "button"; b.textContent = t; b.onclick = () => point(null, t); $("q").appendChild(b); });
@@ -4934,8 +4958,8 @@ async function tick() {
     const r = await fetch("/live/" + ID + "/view?v=" + v);
     if (r.status === 404) { over = true; state("bad", "This live help has ended. Thank you for helping."); ph.style.height = ""; ph.innerHTML = '<div class="pv">Live help has ended<small>Ask them to start it again if they need more help.</small></div>'; ph.hidden = false; ls.hidden = true; $("bar").hidden = true; return; }
     const j = await r.json();
-    if (j.screen) { if (j.v !== v) sel = ""; screen = j.screen; v = j.v; draw(); }
-    if (j.phone_ago > 12) state("bad", "Their phone is not answering. Are they online?"); else if (!screen) state("", "Waiting for their screen…"); else state("on", screen.private ? "Connected" : "They are in " + (screen.app || "an app"));
+    if (j.screen) { if (j.v !== v) sel = ""; screen = j.screen; (screen.items || []).forEach(it => it.n = words(it.t || "")); v = j.v; draw(); }
+    if (j.phone_ago > 12) state("bad", "Their phone is not answering. Are they online?"); else if (!screen) state("", "Waiting for their screen…"); else state("on", screen.private ? "Connected" : screen.app === "Home screen" ? "They are on their home screen" : "They are in " + (screen.app || "an app"));
   } catch (e) { state("bad", "No connection. Trying again…"); }
   setTimeout(tick, 1500);
 }
