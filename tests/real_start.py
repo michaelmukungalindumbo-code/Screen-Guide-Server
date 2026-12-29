@@ -20,6 +20,9 @@ with TestClient(main.app) as c:   # runs the startup and shutdown hooks too
     assert c.get("/status", headers=v).json()["items"][0]["id"] == sid
     assert c.get("/status/" + sid, headers=v).json()["says"] == ["Tap “Torch”."]
     assert c.post("/status/%s/get" % sid, headers=v).json()["steps"][0]["m"] == ["Torch"]
+    # 1.28.7: views and likes
+    assert c.post("/likes/%s/seen" % sid, headers=v).status_code == 200 and c.post("/likes/%s" % sid, json={"on": True}, headers=v).json()["likes"] == 1
+    assert c.get("/likes", headers=h).json()["items"][0]["views"] == 1 and "views" not in c.get("/likes", headers=v).json()["items"][0]
     assert c.post("/status/%s/report" % sid, json={"why": "test"}, headers=v).json() == {"ok": True}
     assert c.post("/status/%s/remove" % sid, headers=v).status_code == 403
     assert c.post("/status/%s/remove" % sid, headers=h).json() == {"ok": True}

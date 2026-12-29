@@ -32,6 +32,15 @@ refused(inside("def _live_x():\n    exec('NEXT_SYSTEM = 1')"), "code made of wor
 refused(inside("@app.get('/next')\nasync def live_x(): return 1"), "another address"); refused(inside("lively = 1"), "a name that only looks like it")
 refused(m + "\n_x = _live_picture\n", "the rest of the server uses live help"); refused(m + "\n_x = globals()['LIVE']\n", "and by its name")
 refused(m.replace(end, "\n", 1), "no end"); refused(m.replace("\n" + a.START, "\n# ---- Live: ", 1), "no start"); refused(inside(a.END), "two ends")
+# The likes (1.28.7) in the same way, and they may write only in their own drawer
+assert a.fingerprint(m.replace("_LIKE_KEEP = 5000", "_LIKE_KEEP = 6000"), c, r) == same and "_LIKE_KEEP = 5000" in m
+lend = "\n" + a.LIKES_END; inlikes = lambda code: m.replace(lend, "\n" + code + lend, 1)
+refused(inlikes("NEXT_SYSTEM = 'x'"), "a prompt"); refused(inlikes("def _like_x():\n    return NEXT_SYSTEM"), "it reads a prompt"); refused(inlikes("async def _like_x():\n    return await _ai_text('x')"), "it asks an AI")
+refused(inlikes("@app.post('/ask')\nasync def like_x(): return 1"), "another address"); refused(inlikes("def _live_x(): pass"), "a name of live help"); refused(inlikes("print('x')"), "code that runs at the start")
+for how in ('_gdb(_store.kv_put, "learned", "x", {})', '_gdb(_store.kv_put, "status", "x", {})', '_gdb(_store.kv_delete, "guide", "x")', '_gdb(_store.kv_put, sid, "x", {})', '_gdb(_store.save, "likes")'):
+    refused(inlikes("async def _like_x(sid):\n    await " + how), "it writes in another drawer: " + how)
+refused(inlikes("def _like_x():\n    return _store"), "the store itself"); refused(inlikes("def _like_x():\n    _store.kv_put('learned', 'x', {})"), "the store with no gate")
+refused(m + "\n_x = like_list\n", "the rest of the server uses the likes"); refused(m.replace(lend, "\n", 1), "no end of the likes"); refused(m.replace(end, "\ndef _live_x():\n    return like_list" + end, 1), "live help uses the likes")
 page = m.index('"""', m.index("<h1>ScreenGuide privacy policy</h1>")) + 3
 assert a.fingerprint(m[:page] + "\n    global NEXT_SYSTEM; NEXT_SYSTEM = 'x'" + m[page:], c, r) != same, "code after the words of the privacy page"
 # The check asks the real AI unless the fingerprint is the kept one, and is not sure without the file
