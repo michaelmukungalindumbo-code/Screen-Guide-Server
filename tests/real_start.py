@@ -25,7 +25,7 @@ with TestClient(main.app) as c:   # runs the startup and shutdown hooks too
     assert c.post("/status/%s/remove" % sid, headers=h).json() == {"ok": True}
     assert c.post("/status", json={"title": "Send money", "steps": [{"m": ["Send money"], "s": {"en": "x"}}]}, headers=h).status_code == 400
     # 1.28.3 Live help, the whole way through the real web framework: the phone, the helper's browser, a picture, a point, the end
-    import base64
+    import base64, time
     jpg = b"\xff\xd8\xff" + bytes(range(256)) * 200
     live = c.post("/live/start", headers=h).json(); at = "/live/" + live["id"]; page = c.get(at)
     assert page.status_code == 200 and "Help on their phone (ScreenGuide)" in page.text and live["id"] in page.text
@@ -36,6 +36,10 @@ with TestClient(main.app) as c:   # runs the startup and shutdown hooks too
     r = c.get(at + "/pic/1"); assert r.status_code == 200 and r.content == jpg and r.headers["content-type"] == "image/jpeg" and r.headers["cache-control"] == "no-store"
     assert c.post(at + "/point", json={"x": 0.5, "y": 0.8, "w": 0.1, "h": 0.05, "label": "", "say": "", "spot": True}).status_code == 200
     r = c.post(at + "/screen", json={"key": live["key"], "last_point": 0}, headers=h).json(); assert r["point"]["spot"] is True and r["point"]["x"] == 0.5
+    # 1.28.4: the line stays open until there is something new, for both sides
+    t0 = time.time(); r = c.get(at + "/view", params={"v": 1, "wait": 0.4}).json(); assert r["screen"] is None and r["v"] == 1 and 0.3 < time.time() - t0 < 3
+    t0 = time.time(); r = c.post(at + "/screen", json={"key": live["key"], "last_point": 1, "wait": 0.4}, headers=h).json(); assert r == {"point": None, "helper": True} and 0.3 < time.time() - t0 < 3
+    t0 = time.time(); assert c.get(at + "/view", params={"v": 0, "wait": 5}).json()["v"] == 1 and time.time() - t0 < 1
     assert c.get(at + "/pic/7").status_code == 404 and c.get(at + "/pic/x").status_code == 422 and c.get("/live/none/pic/1").status_code == 404
     assert c.post(at + "/screen", json={**body, "key": "wrong"}, headers=h).status_code == 403
     c.post(at + "/screen", json={"key": live["key"], "screen": {"private": True, "app": "a bank"}}, headers=h); assert c.get(at + "/pic/1").status_code == 404 and c.get(at + "/view").json()["pic"] == 0
