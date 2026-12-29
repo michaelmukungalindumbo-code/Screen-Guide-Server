@@ -9,15 +9,16 @@ def of(who): return {i["id"]: i for i in run(main.like_list(**H(who)))["items"]}
 def code(f):
     try: run(f); return 200
     except main.HTTPException as e: return e.status_code
-assert of("maker") == {"id": sid, "likes": 0, "liked": False, "app": C, "views": 0}
+NONE = {"tried": 0, "done": 0, "weak": False}   # 1.28.8: who finished it
+assert of("maker") == {"id": sid, "likes": 0, "liked": False, "app": C, "views": 0, **NONE}
 # A phone counts once, however often it looks; the maker's own never
 for who in ("a", "b", "a", "a", "maker"): run(main.like_seen(sid, **H(who)))
 assert of("maker")["views"] == 2
 # Only the maker is told how many looked; the likes are for everyone, to choose a good one
 assert "views" not in of("a") and of("a")["likes"] == 0
 assert run(main.like_set(sid, main.LikeIn(on=True), **H("a")))["liked"] is True; run(main.like_set(sid, main.LikeIn(on=True), **H("a"))); run(main.like_set(sid, main.LikeIn(on=True), **H("b"))); run(main.like_set(sid, main.LikeIn(on=True), **H("maker")))
-assert of("maker")["likes"] == 2 and of("maker")["liked"] is False and of("a")["liked"] is True and of("c") == {"id": sid, "likes": 2, "liked": False, "app": C}
-assert run(main.like_set(sid, main.LikeIn(on=False), **H("a"))) == {"id": sid, "likes": 1, "liked": False, "app": C}; assert of("maker")["views"] == 2, "a like taken back leaves the views"
+assert of("maker")["likes"] == 2 and of("maker")["liked"] is False and of("a")["liked"] is True and of("c") == {"id": sid, "likes": 2, "liked": False, "app": C, **NONE}
+assert run(main.like_set(sid, main.LikeIn(on=False), **H("a"))) == {"id": sid, "likes": 1, "liked": False, "app": C, **NONE}; assert of("maker")["views"] == 2, "a like taken back leaves the views"
 # Many at the same moment: all of them count
 async def many(): await asyncio.gather(*[main.like_seen(sid.lower(), **H("p%d" % i)) for i in range(30)], *[main.like_set(sid, main.LikeIn(), **H("p%d" % i)) for i in range(30)])
 run(many()); assert of("maker")["views"] == 32 and of("maker")["likes"] == 31
