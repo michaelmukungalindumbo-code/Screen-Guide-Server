@@ -29,7 +29,8 @@ with TestClient(main.app) as c:   # runs the startup and shutdown hooks too
     jpg = b"\xff\xd8\xff" + bytes(range(256)) * 200
     live = c.post("/live/start", headers=h).json(); at = "/live/" + live["id"]; page = c.get(at)
     assert page.status_code == 200 and "Help on their phone (ScreenGuide)" in page.text and live["id"] in page.text
-    assert c.get(at + "/view").json() == {"v": 0, "screen": None, "phone_ago": 0, "pic": 0}
+    # 1.28.5 (their answers, what is on their screen, whether they speak now): four more things in the same answer
+    assert c.get(at + "/view").json() == {"v": 0, "screen": None, "phone_ago": 0, "pic": 0, "answers": [], "answer": 0, "shown": 0, "speaking": 0}
     body = {"key": live["key"], "screen": {"app": "Clock", "ratio": 2, "items": [{"t": "Alarm", "k": "tap", "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.1}]}, "pic": base64.b64encode(jpg).decode()}
     r = c.post(at + "/screen", json=body, headers=h); assert r.status_code == 200 and r.json() == {"point": None, "helper": True}, r.text
     seen = c.get(at + "/view").json(); assert seen["pic"] == 1 and seen["screen"]["items"][0]["t"] == "Alarm"
