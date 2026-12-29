@@ -9,6 +9,9 @@ for w in ("Tap what they should tap.", "never tap for them", "money apps are nev
     assert w in page, w
 assert '"your own page"' in page, "what the app sends when the page is on its own screen"
 assert "__ID__" not in page and s["id"] in page
+# 1.28.2 (29 Dec): the helper waited for a ring on his own phone; and the other phone stayed on ScreenGuide's page, which the helper never sees
+for w in ("You are the helper.", "The ring shows on their phone, not on yours", "They are still in ScreenGuide", "Ask them now", "They are on their home screen"): assert w in page, w
+asked = re.search(r'point\(null, "(Please go to your home screen[^"]*)"\)', page).group(1); assert len(asked) <= 160, "the phone gets all of it"
 # What is on their screen is only ever put in as plain words (it could hold < or a script)
 js = page.split("<script>")[1]
 html = re.findall(r"innerHTML\s*=\s*([^;]*)", js); assert len(html) >= 4

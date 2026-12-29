@@ -699,7 +699,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.28.1"
+SERVER_VERSION = "1.28.3"
 
 
 @app.get("/health")
@@ -4709,10 +4709,14 @@ async def admin_shares(key: str = "", promote: str = "", by: str = "", keywords:
 
 # ---- Live help: someone the person trusts sees the words on their screen and points; they can never tap ----
 # The person starts it in the app and sends the link (WhatsApp). The helper opens it in any browser: they see the
-# screen drawn as boxes with words (never pictures, never password or money screens) and tap a box; a ring appears on
+# screen drawn as boxes with words (never password or money screens) and tap a box; a ring appears on
 # the person's phone with "Tap ...", spoken in their language. Sessions live in memory only, and end after 2 hours.
+# 1.28.3 (the owner, 29 Dec: "Why can't the get help feature work like proper screen share?"): or as a picture of the screen, each time it
+# changes, when the person chose that in the app (v0.177). The phone paints over long numbers and codes before it sends one, and sends none
+# of a password, bank or money screen. Only the newest two are kept, in memory, while the helper is there. Never logged, never saved.
 LIVE: dict = {}
 _LIVE_IDLE, _LIVE_MAX = 15 * 60, 2 * 3600
+_LIVE_PIC, _LIVE_PICS, _LIVE_AWAY = 300_000, 60_000_000, 60   # one picture; all of them together; seconds without the helper
 
 
 def _live_tidy(now: float) -> None:
@@ -4720,6 +4724,31 @@ def _live_tidy(now: float) -> None:
         LIVE.pop(k, None)
     while len(LIVE) > 300:
         LIVE.pop(next(iter(LIVE)))
+
+
+def _live_pics_tidy(now: float) -> None:
+    """No picture stays when nobody looks at it, and all of them together stay small (this server has little memory)."""
+    for s in LIVE.values():
+        if s["pics"] and (s["ended"] or now - s["helper_seen"] > _LIVE_AWAY or now - s["seen"] > _LIVE_AWAY):
+            s["pics"] = {}
+    kept = sorted((s for s in LIVE.values() if s["pics"]), key=lambda s: s["seen"])
+    size = sum(len(p[1]) for s in kept for p in s["pics"].values())
+    for s in kept:
+        if size <= _LIVE_PICS:
+            break
+        size -= sum(len(p[1]) for p in s["pics"].values()); s["pics"] = {}
+
+
+def _live_picture(b64: str):
+    """A picture of their screen as (kind, bytes); None when it is not one, or too big."""
+    if not b64 or len(b64) > _LIVE_PIC * 4 // 3 + 4:
+        return None
+    try:
+        raw = base64.b64decode(b64, validate=True)
+    except ValueError:
+        return None
+    kind = "image/jpeg" if raw[:3] == b"\xff\xd8\xff" else "image/webp" if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP" else ""
+    return (kind, raw) if kind else None
 
 
 def _live(lid: str):
@@ -4733,6 +4762,7 @@ class LiveScreen(BaseModel):
     key: str
     screen: dict | None = None
     last_point: int = 0
+    pic: str = ""           # app v0.177: the picture that goes with this screen, if they chose to show it
 
 
 class LivePoint(BaseModel):
@@ -4742,6 +4772,7 @@ class LivePoint(BaseModel):
     h: float = 0
     label: str = ""
     say: str = ""
+    spot: bool = False      # a place on the picture where the phone names no button
 
 
 def _live_clean_screen(sc: dict) -> dict:
@@ -4768,7 +4799,7 @@ async def live_start(x_app_token: str = Header(default=""), x_install_id: str = 
     if sum(1 for s in LIVE.values() if s["by"] == _hash(install_id)) >= 3:
         raise HTTPException(429, "Please stop your other live help first.")
     lid, key = secrets.token_urlsafe(12), secrets.token_urlsafe(18)
-    LIVE[lid] = {"key": key, "by": _hash(install_id), "created": now, "seen": now, "helper_seen": 0.0, "screen": None, "v": 0,
+    LIVE[lid] = {"key": key, "by": _hash(install_id), "created": now, "seen": now, "helper_seen": 0.0, "screen": None, "v": 0, "pics": {},
                  "points": [], "pt": 0, "ended": False, "pt_times": deque()}
     STATS["live_started"] += 1
     return {"id": lid, "key": key, "url": PUBLIC_URL + "/live/" + lid}
@@ -4784,6 +4815,12 @@ async def live_screen(lid: str, body: LiveScreen, x_app_token: str = Header(defa
     now = time.time(); s["seen"] = now
     if isinstance(body.screen, dict):
         s["screen"] = _live_clean_screen(body.screen); s["v"] += 1
+        pic = None if s["screen"].get("private") else _live_picture(body.pic)
+        # The one before stays a moment: the helper's page may be about to ask for it. A screen with no picture: none at all.
+        s["pics"] = {**{k: p for k, p in s["pics"].items() if k == s["v"] - 1}, s["v"]: pic} if pic else {}
+        _live_pics_tidy(now)
+        if pic:
+            STATS["live_pictures"] += 1
     newer = [p for p in s["points"] if p["id"] > body.last_point]
     return {"point": newer[-1] if newer else None, "helper": now - s["helper_seen"] < 8}
 
@@ -4793,7 +4830,7 @@ async def live_end(lid: str, body: LiveScreen, x_app_token: str = Header(default
     _check(x_app_token, x_install_id)
     s = LIVE.get(lid)
     if s and hmac.compare_digest(body.key.encode(), s["key"].encode()):
-        s["ended"] = True; s["screen"] = None
+        s["ended"] = True; s["screen"] = None; s["pics"] = {}
     return {"ok": True}
 
 
@@ -4802,7 +4839,18 @@ async def live_view(lid: str, v: int = 0):
     """The helper's page asks for the screen every second or two."""
     s = _live(lid)
     now = time.time(); s["helper_seen"] = now
-    return JSONResponse({"v": s["v"], "screen": s["screen"] if s["v"] != v else None, "phone_ago": int(now - s["seen"])})
+    return JSONResponse({"v": s["v"], "screen": s["screen"] if s["v"] != v else None, "phone_ago": int(now - s["seen"]),
+                         "pic": s["v"] if s["v"] in s["pics"] else 0})
+
+
+@app.get("/live/{lid}/pic/{n}")
+async def live_pic(lid: str, n: int):
+    """One picture of their screen, for the helper's page. Never kept by a browser or anything on the way."""
+    p = _live(lid)["pics"].get(n)
+    if not p:
+        raise HTTPException(404, "That picture is gone.")
+    from fastapi.responses import Response
+    return Response(content=p[1], media_type=p[0], headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
 
 @app.post("/live/{lid}/point")
@@ -4821,6 +4869,8 @@ async def live_point(lid: str, body: LivePoint):
     p = {"id": s["pt"], "say": say, "label": label}
     if has_box:
         p.update(x=body.x, y=body.y, w=body.w, h=body.h)
+        if body.spot:
+            p.update(spot=True, label="")
     s["points"] = (s["points"] + [p])[-10:]
     STATS["live_points"] += 1
     return {"ok": True, "id": p["id"]}
@@ -4828,6 +4878,9 @@ async def live_point(lid: str, body: LivePoint):
 
 # 1.28.1 (the owner, 28 Dec, a recording: "Are you sure the feature in this recording is polished?"): their screen as a phone that can be
 # read, with pictures for the small buttons; the same buttons as a list; words to send with one tap; and what went wrong, in plain words.
+# 1.28.2 (the owner's phone and tablet, 29 Dec): a phone number spelled out digit by digit was there to read, so numbers are hidden here as well (for
+# phones with an app before v0.176, which hides them before they are sent); "Voice call" had a microphone; names were cut with room beside them; and
+# he waited for a ring on the helper's own phone, while the other one stayed on ScreenGuide's page, which nobody sees.
 # The phone (app v0.171) knows this page by its title: "Help on their phone (ScreenGuide)" (LiveLook.ownPage).
 _LIVE_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Help on their phone (ScreenGuide)</title><style>
@@ -4848,8 +4901,12 @@ main{max-width:480px;margin:0 auto;padding:14px 14px 150px}h1{font-size:21px;mar
 .tap{background:var(--soft);box-shadow:inset 0 0 0 1.5px var(--green);cursor:pointer}.box{background:var(--card);box-shadow:inset 0 0 0 1.5px var(--mute);cursor:pointer;justify-content:flex-start;color:var(--mute)}
 .text{justify-content:flex-start;text-align:left;font-weight:400;color:var(--mute);pointer-events:none;padding:0}
 .sw{background:none;cursor:pointer}.sw u{display:block;width:38px;height:22px;border-radius:11px;background:var(--off);position:relative}.sw u:after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:8px;background:#fff}.sw.on u{background:var(--green)}.sw.on u:after{left:19px}
+.used .how{display:none}
+#ph.pic{border-width:4px;border-radius:22px;background:#000;cursor:pointer}#ph img{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-drag:none}
+.hit{position:absolute;background:none;border:0;padding:0;margin:0;border-radius:9px;cursor:pointer}.spot{position:absolute;border-radius:50%;pointer-events:none}
 .sel{outline:4px solid var(--ring);outline-offset:1px;z-index:5}.ic{font-size:17px;line-height:1}
 .pv{padding:46px 22px;text-align:center;font-weight:600}.pv small{display:block;font-weight:400;color:var(--mute);margin-top:6px;font-size:15px}
+.pv .ask{display:inline-block;width:auto;min-height:48px;margin-top:16px;padding:0 22px;border:0;border-radius:24px;background:var(--green);color:#fff;font:700 15px system-ui}@media(prefers-color-scheme:dark){.pv .ask{color:#0E1416}}
 #ls{background:var(--card);border:1px solid var(--line);border-radius:22px;overflow:hidden}
 #ls button{display:flex;gap:12px;align-items:center;width:100%;min-height:54px;padding:8px 14px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:600 16px/1.25 system-ui;text-align:left}
 #ls button:last-child{border:0}#ls button em{flex:none;width:34px;height:34px;border-radius:10px;background:var(--soft);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:16px}#ls button.sel{outline-offset:-4px;border-radius:14px}
@@ -4865,40 +4922,61 @@ button:focus-visible,input:focus-visible,.b:focus-visible{outline:3px solid var(
 @media(prefers-reduced-motion:reduce){#ok{transition:none}}
 </style></head><body><main><h1>Help on their phone</h1>
 <div id="st" role="status"><i></i><span>Connecting…</span></div>
-<p class="how"><b>Tap what they should tap.</b> A ring shows it on their phone, and a voice says it. You can never tap for them.</p>
+<p class="how"><b>You are the helper. Tap what they should tap.</b> The ring shows on their phone, not on yours, and a voice says it. You can never tap for them.</p>
 <div class="seg" role="group" aria-label="How to see it"><button id="s1" aria-pressed="true">Their screen</button><button id="s2" aria-pressed="false">List of buttons</button></div>
 <div id="ph"></div><div id="ls" hidden></div>
-<details><summary>What can I see?</summary>Only the words on their screen, never pictures. Their passwords and money apps are never shown. Long numbers show as ••••. They can stop at any time.</details></main>
+<details><summary>What can I see?</summary><span id="see">Only the words on their screen, never pictures. Their passwords and money apps are never shown. Long numbers show as ••••. They can stop at any time.</span></details></main>
 <div id="bar"><div id="q"></div><form id="f"><input id="say" maxlength="160" aria-label="Write to them" placeholder="Write to them"><button id="go">Send</button></form></div><div id="ok" role="status"></div>
 <script>
-const ID = "__ID__"; let v = 0, screen = null, sel = "", list = false, over = false;
+const ID = "__ID__"; let v = 0, screen = null, sel = "", list = false, over = false, shot = null, lost = 0;
 const $ = i => document.getElementById(i), ph = $("ph"), ls = $("ls"), st = $("st");
 const key = it => it.t + "|" + it.x + "|" + it.y, typed = it => it.k === "box", sw = it => it.k === "on" || it.k === "off" || it.k === "switch";
-const pics = [[/^(back|navigate up|go back)$/i, "←"], [/^(close|dismiss|clear.*|cancel)$/i, "✕"], [/search/i, "🔍"], [/^(more options|menu|more|options|open navigation drawer|customi[sz]e and control.*)$/i, "⋮"], [/^(send|send sms)$/i, "➤"], [/voice|speak|micro/i, "🎤"],
-  [/camera/i, "📷"], [/attach/i, "📎"], [/emoji/i, "🙂"], [/^(home|open the home page)$/i, "⌂"], [/^(voice call|call|make a call)$/i, "📞"], [/video call/i, "📹"], [/settings/i, "⚙"], [/^(add|new.*|create.*)$/i, "＋"], [/share/i, "↗"], [/refresh|reload/i, "↻"]];
+const pics = [[/^(back|navigate up|go back)$/i, "←"], [/^(close|dismiss|clear.*|cancel)$/i, "✕"], [/search/i, "🔍"], [/^(more options|menu|more|options|open navigation drawer|customi[sz]e and control.*)$/i, "⋮"], [/^(send|send sms)$/i, "➤"], [/^((voice|phone) )?call\\b/i, "📞"], [/^voice (search|input|typing|message)|speak|microphone/i, "🎤"], [/^(open |navigation |show )*(navigation )?drawer$/i, "☰"], [/^send (a )?message\\b/i, "💬"],
+  [/camera/i, "📷"], [/attach/i, "📎"], [/emoji/i, "🙂"], [/^(home|open the home page)$/i, "⌂"], [/^make a call$/i, "📞"], [/video call/i, "📹"], [/^(qr|scan qr)\\b.*$/i, "▦"], [/^edit$/i, "✎"], [/^delete$/i, "🗑"], [/settings/i, "⚙"], [/^(add|new|create)\\b/i, "＋"], [/share/i, "↗"], [/refresh|reload/i, "↻"]];
 const pic = t => (pics.find(p => p[0].test(t)) || [])[1];
-const name = it => it.t === "(typed)" ? "" : it.t;
+const dots = "••••", hide = t => t.replace(/(^|\\D)\\d{4}(?=[-\\/.]\\d{1,2}[-\\/.]\\d{1,2}(?!\\d))/g, "$1" + dots).replace(/(\\d{1,2}[-\\/.]\\d{1,2}[-\\/.])\\d{4}(?!\\d)/g, "$1" + dots)
+  .replace(/\\d(?:[\\s\\u200b-\\u2015\\u202a-\\u202f\\u2060()\\-]{0,3}\\d){5,}(?![\\d:])/g, dots).replace(/\\d{3,4}\\.\\d{3,4}\\.\\d{3,4}/g, dots).replace(/\\d{4,}/g, dots);
+const words = t => hide(t.replace(/\\s+/g, " ").trim().replace(/[,.;]? double[- ]tap (?:and hold )?(?:to|for) [^,.;]*[.]?$/i, "")).replace(/[:,]\\s*$/, "").trim();
+const name = it => it.t === "(typed)" ? "" : it.n, plain = it => (name(it) || "").toLowerCase().replace(/[^\\p{L}\\p{N}•]/gu, "");
+const cover = (a, b) => { const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y); return w > 0 && h > 0 ? w * h / (a.w * a.h || 1) : 0; };
+// In the drawing only (the list has them all): a part of a button with the button's own words, and words that lie half under a button
+function tidy(all) {
+  const bs = all.filter(it => it.k === "tap"), size = it => it.w * it.h;
+  return all.filter((it, i) => {
+    if (it.k === "text") return !bs.some(b => { const c = cover(it, b); return c > .2 && c < .95; });
+    const n = plain(it); return it.k !== "tap" || !n || !bs.some(b => b !== it && size(b) < .3 && (size(b) > size(it) || size(b) === size(it) && all.indexOf(b) < i) && cover(it, b) > .8 && plain(b).includes(n));
+  });
+}
+// "Voice call, + ••••" is shown as "Voice call"; a hidden number alone stays as it is
+const short = t => { const u = t.replace(/[\\s,;:+(]*•{4}[\\s)]*$/, ""); return /\\p{L}/u.test(u) ? u : t; }, some = t => t.length > 60 ? t.slice(0, 58).trim() + "…" : t;
+const pen = document.createElement("canvas").getContext("2d"), long = (t, px) => { pen.font = "600 " + px + "px system-ui"; return pen.measureText(t).width + 12; };
 function state(cls, t) { st.className = cls; st.lastElementChild.textContent = t; }
 let okT; function ok(t) { $("ok").textContent = t; $("ok").classList.add("up"); clearTimeout(okT); okT = setTimeout(() => $("ok").classList.remove("up"), 2600); }
 function choose(it, el) { sel = key(it); document.querySelectorAll(".sel").forEach(e => e.classList.remove("sel")); el.classList.add("sel"); point(it, ""); }
 function draw() {
-  ph.hidden = list; ls.hidden = !list; ph.innerHTML = ls.innerHTML = "";
+  ph.className = screen && screen.pic && !list ? "pic" : ""; ph.hidden = list; ls.hidden = !list; ph.innerHTML = ls.innerHTML = "";
   if (!screen) { ph.style.height = ""; ph.innerHTML = '<div class="pv">Waiting for their screen…</div>'; ls.innerHTML = "<p>Waiting for their screen…</p>"; return; }
   if (screen.private) {
-    const own = screen.app === "your own page"; ph.style.height = "";
-    const d = document.createElement("div"); d.className = "pv"; d.textContent = own ? "You opened this link on the same phone" : screen.app === "ScreenGuide" ? "They are in ScreenGuide" : "They are on a private screen";
-    const s = document.createElement("small"); s.textContent = own ? "Open it on another phone, or send it to someone you trust." : "You will see the next screen as soon as they open it."; d.appendChild(s); (list ? ls : ph).appendChild(d); return;
+    const own = screen.app === "your own page", inside = screen.app === "ScreenGuide"; ph.style.height = "";
+    const d = document.createElement("div"); d.className = "pv"; d.textContent = own ? "You opened this link on the same phone" : inside ? "They are still in ScreenGuide" : "They are on a private screen";
+    const s = document.createElement("small"); s.textContent = own ? "Open it on another phone, or send it to someone you trust." : inside ? "You cannot see that app. Ask them to go to their home screen and open the app they need help with. Then you will see it here." : "You will see the next screen as soon as they open it."; d.appendChild(s);
+    if (inside) { const b = document.createElement("button"); b.className = "ask"; b.textContent = "Ask them now"; b.onclick = () => point(null, "Please go to your home screen, and open the app you need help with."); d.appendChild(b); } (list ? ls : ph).appendChild(d); return;
   }
-  const W = ph.clientWidth || 340, H = W * (screen.ratio || 2); ph.style.height = (H + 14) + "px";
-  if (!list) [...screen.items].sort((a, b) => b.w * b.h - a.w * a.h).forEach(it => {
-    const tap = it.k !== "text", d = document.createElement(tap ? "button" : "div"), w = Math.max(tap ? 26 : 10, it.w * W), h = Math.max(tap ? 24 : 11, it.h * H);
+  const W = ph.clientWidth || 340, H = W * (screen.ratio || 2); ph.style.height = (H + (screen.pic ? 8 : 14)) + "px";
+  if (!list && screen.pic) { picture(W, H); return; }
+  const shown = list ? [] : tidy(screen.items);
+  if (!list) [...shown].sort((a, b) => b.w * b.h - a.w * a.h).forEach(it => {
+    const tap = it.k !== "text", d = document.createElement(tap ? "button" : "div"), h = Math.max(tap ? 24 : 16, it.h * H); let w = Math.max(tap ? 26 : 10, it.w * W);
+    const day = /^••••-\\d\\d-(\\d\\d)/.exec(name(it)), label = day ? String(+day[1]) : short(name(it)), icon = tap && !typed(it) && !sw(it) && w < 74 && h < 52 && pic(label);
+    // A short name with room beside it is not cut
+    if (!sw(it) && !typed(it) && !icon && h < 34) { const room = Math.min(W, ...shown.filter(o => o !== it && o.y < it.y + it.h && o.y + o.h > it.y && o.x > it.x + it.w / 2).map(o => o.x * W - 3)); w = Math.max(w, Math.min(long(label, tap ? 11 : 13), room - it.x * W)); }
     d.className = "b " + (sw(it) ? "sw" + (it.k === "on" ? " on" : "") : it.k); d.style.cssText = `left:${Math.min(it.x * W, W - w)}px;top:${Math.min(it.y * H, H - h)}px;width:${w}px;height:${h}px`;
-    const s = document.createElement("span"), n = name(it), p = pic(n);
+    const s = document.createElement("span"), n = name(it);
     if (sw(it)) { d.innerHTML = "<u></u>"; d.setAttribute("aria-label", (n || "Switch") + (it.k === "on" ? ", on" : ", off")); }
     else {
-      if (tap && !typed(it) && p && w < 74) { s.textContent = p; s.className = "ic"; d.setAttribute("aria-label", n); }
+      if (icon) { s.textContent = icon; s.className = "ic"; d.setAttribute("aria-label", n); }
       else {
-        const size = tap ? (w < 60 ? 10 : 12.5) : Math.max(9.5, Math.min(15, h * .72)); s.textContent = n || (typed(it) ? "Box to type in" : "Button"); d.style.fontSize = size + "px";
+        const size = tap ? (h < 34 ? 11 : w < 60 ? 10 : 12.5) : Math.max(9.5, Math.min(day ? 12 : 13, h * .72)); s.textContent = label || (typed(it) ? "Box to type in" : "Button"); const need = h < 34 && !typed(it) ? long(label, size) - 3 : 0; d.style.fontSize = (need > w ? Math.max(8.5, size * (w - 3) / (need - 9)) : size) + "px"; if (need > w) d.style.padding = "1px";
         s.style.webkitLineClamp = Math.max(1, Math.floor((h - (tap ? 2 : 0)) / (size * 1.15)));
       }
       d.appendChild(s);
@@ -4912,18 +4990,41 @@ function draw() {
     all.forEach(it => {
       const n = name(it) || (typed(it) ? "The box to type in" : sw(it) ? "A switch" : ""); if (!n || seen.has(n + Math.round(it.y * 50))) return; seen.add(n + Math.round(it.y * 50));
       const b = document.createElement("button"), e = document.createElement("em"), s = document.createElement("span");
-      e.textContent = typed(it) ? "✎" : sw(it) ? (it.k === "on" ? "◉" : "○") : pic(n) || "•"; s.textContent = n + (it.k === "on" ? " (on)" : it.k === "off" ? " (off)" : ""); b.append(e, s);
+      e.textContent = typed(it) ? "✎" : sw(it) ? (it.k === "on" ? "◉" : "○") : pic(n) || "•"; s.textContent = short(n) + (it.k === "on" ? " (on)" : it.k === "off" ? " (off)" : ""); b.append(e, s);
       if (key(it) === sel) b.classList.add("sel"); b.onclick = () => choose(it, b); ls.appendChild(b);
     });
     if (!ls.children.length) ls.innerHTML = "<p>No buttons on this screen.</p>";
   }
 }
+// The picture they chose to show: a tap on a button points at the button, a tap anywhere else at that place
+const SEE = $("see").textContent, SEEN = "A picture of their screen, each time it changes. Their passwords and money apps are never shown. Long numbers are painted over. They can stop at any time.";
+function picture(W, H) {
+  ph.appendChild(shot);
+  screen.items.filter(it => it.k !== "text" && it.w * it.h < .25).sort((a, b) => b.w * b.h - a.w * a.h).forEach(it => {
+    const d = document.createElement("button"), w = Math.max(24, it.w * W), h = Math.max(24, it.h * H); d.className = "hit" + (key(it) === sel ? " sel" : "");
+    d.style.cssText = `left:${Math.min(it.x * W, W - w)}px;top:${Math.min(it.y * H, H - h)}px;width:${w}px;height:${h}px`; d.setAttribute("aria-label", short(name(it)) || (typed(it) ? "Box to type in" : sw(it) ? "Switch" : "Button"));
+    d.onclick = e => { e.stopPropagation(); ph.querySelectorAll(".spot").forEach(x => x.remove()); choose(it, d); }; ph.appendChild(d);
+  });
+  ph.onclick = e => {
+    if (!screen || !screen.pic || list) return;
+    const b = ph.getBoundingClientRect(), R = 22, x = Math.max(R, Math.min(W - R, e.clientX - b.left - ph.clientLeft)), y = Math.max(R, Math.min(H - R, e.clientY - b.top - ph.clientTop));
+    ph.querySelectorAll(".spot").forEach(o => o.remove()); ph.querySelectorAll(".sel").forEach(o => o.classList.remove("sel")); sel = "";
+    const d = document.createElement("div"); d.className = "spot sel"; d.style.cssText = `left:${x - R}px;top:${y - R}px;width:${2 * R}px;height:${2 * R}px`; ph.appendChild(d);
+    point({t: "", n: "", k: "spot", x: (x - R) / W, y: (y - R) / H, w: 2 * R / W, h: 2 * R / H}, "");
+  };
+}
+// The picture and its buttons change together. A picture that does not come: their words, until the next one.
+async function load(n) {
+  const im = new Image(); im.alt = "Their screen"; im.draggable = false; im.src = "/live/" + ID + "/pic/" + n;
+  try { await Promise.race([im.decode(), new Promise((_, no) => setTimeout(no, 15000))]); lost = 0; return im; } catch (e) { lost++; return null; }
+}
 async function point(it, say) {
   if (over) return;
-  const body = it ? {x: it.x, y: it.y, w: it.w, h: it.h, label: it.t || "", say} : {say};
+  const body = it ? {x: it.x, y: it.y, w: it.w, h: it.h, label: it.t || "", say, spot: it.k === "spot"} : {say};
   try {
     const r = await fetch("/live/" + ID + "/point", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
-    ok(r.ok ? (it ? "The ring is on " + (name(it) ? "“" + name(it).slice(0, 40) + "”" : typed(it) ? "the box to type in" : "it") : "Sent: “" + say.slice(0, 40) + "”") : r.status === 429 ? "Wait a moment, then try again." : "Could not send. Try again.");
+    if (r.ok) document.body.classList.add("used");   // they know how it works now: more room for the screen
+    ok(r.ok ? (it ? "The ring is on " + (name(it) ? "“" + some(short(name(it))) + "”" : typed(it) ? "the box to type in" : it.k === "spot" ? "that place" : "it") : "Sent: “" + some(say) + "”") : r.status === 429 ? "Wait a moment, then try again." : "Could not send. Try again.");
   } catch (e) { ok("No connection. Try again."); }
 }
 ["Scroll down", "Scroll up", "Go back", "Wait a moment", "Yes, that one", "Well done!"].forEach(t => { const b = document.createElement("button"); b.type = "button"; b.textContent = t; b.onclick = () => point(null, t); $("q").appendChild(b); });
@@ -4932,12 +5033,17 @@ const tab = l => { list = l; $("s1").setAttribute("aria-pressed", !l); $("s2").s
 async function tick() {
   try {
     const r = await fetch("/live/" + ID + "/view?v=" + v);
-    if (r.status === 404) { over = true; state("bad", "This live help has ended. Thank you for helping."); ph.style.height = ""; ph.innerHTML = '<div class="pv">Live help has ended<small>Ask them to start it again if they need more help.</small></div>'; ph.hidden = false; ls.hidden = true; $("bar").hidden = true; return; }
+    if (r.status === 404) { over = true; screen = shot = null; ph.className = ""; state("bad", "This live help has ended. Thank you for helping."); ph.style.height = ""; ph.innerHTML = '<div class="pv">Live help has ended<small>Ask them to start it again if they need more help.</small></div>'; ph.hidden = false; ls.hidden = true; $("bar").hidden = true; return; }
     const j = await r.json();
-    if (j.screen) { if (j.v !== v) sel = ""; screen = j.screen; v = j.v; draw(); }
-    if (j.phone_ago > 12) state("bad", "Their phone is not answering. Are they online?"); else if (!screen) state("", "Waiting for their screen…"); else state("on", screen.private ? "Connected" : "They are in " + (screen.app || "an app"));
+    if (j.screen) {
+      const im = j.pic ? await load(j.pic) : null;
+      if (!j.pic || im || lost > 1) {   // a picture that is gone already: ask again, for the next one
+        if (j.v !== v) sel = ""; screen = j.screen; shot = im; screen.pic = !!im; (screen.items || []).forEach(it => it.n = words(it.t || "")); v = j.v; $("see").textContent = im ? SEEN : SEE; draw();
+      }
+    }
+    if (j.phone_ago > 12) state("bad", "Their phone is not answering. Are they online?"); else if (!screen) state("", "Waiting for their screen…"); else state("on", screen.private ? "Connected" : screen.app === "Home screen" ? "They are on their home screen" : "They are in " + (screen.app || "an app"));
   } catch (e) { state("bad", "No connection. Trying again…"); }
-  setTimeout(tick, 1500);
+  setTimeout(tick, screen && screen.pic ? 800 : 1500);
 }
 window.onresize = draw; draw(); tick();
 </script></body></html>"""
@@ -4952,6 +5058,7 @@ async def live_page(lid: str):
                             "<main style='max-width:520px;margin:0 auto;padding:24px 16px'><h2>This live help has ended</h2>"
                             "<p>Ask them to start it again in ScreenGuide and send you a new link.</p></main></body></html>", status_code=404)
     return HTMLResponse(_LIVE_PAGE.replace("__ID__", lid))
+# ---- The end of live help ----
 
 
 
@@ -6401,7 +6508,7 @@ async def privacy():
 <li><b>Guides you share.</b> If you teach a task and tap Share, the task name and the buttons you tapped (as shown to you before you share) are kept on our server under a 6-letter code, so anyone with the link can follow them. Password boxes, money apps, long numbers and email addresses are never recorded.</li>
 <li><b>Finished Smart guides.</b> When a Smart guide finishes, the names of the buttons you tapped (only those) are kept with the task and your phone's make and kind, so the next person with the same kind of phone gets the guide at once. A path is given to others only after two different phones did it the same way. Never in Incognito.</li>
 <li><b>Read button.</b> When you tap it, the words on that screen (long numbers removed) are sent to get an explanation in your language. Never on password, banking or mobile money screens.</li>
-<li><b>Live help.</b> Only when you start it and send the link: the person you sent it to sees the words on your screen, drawn as boxes (never pictures, never password, bank or mobile money screens, long numbers hidden), and can point where to tap. They can never tap for you. Stop it any time; it is kept in the server's memory only and ends by itself.</li>
+<li><b>Live help.</b> Only when you start it and send the link: the person you sent it to sees your screen, and can point where to tap. They can never tap for you. You choose each time how they see it: only the words on your screen, drawn as boxes; or a picture of your screen, each time it changes (Android 11 and later). A picture shows what you see, also photos and messages, so choose it only for someone you trust. Never password, bank or mobile money screens. Long numbers and codes are hidden or painted over on your phone before anything is sent; ScreenGuide cannot do that for numbers inside a photo. Nothing is sent before they open the link. Stop it any time; it is kept in the server's memory only, a picture only until the next ones come, and ends by itself.</li>
 <li><b>Crash reports.</b> If the app crashes, it sends where in its own code it went wrong, the app version and your phone's make and kind. Never what was on your screen, and numbers and email addresses are removed.</li>
 <li><b>Test phones only: guide problems.</b> On test phones (or when "Show what ScreenGuide sees" is on), every guide is checked for problems, and a small picture of the screen is kept on the phone at each step. After the guide, a pop-up lists the problems, and they are sent to be fixed only if you tap Allow. What is sent: the names of the buttons on the screen, what ScreenGuide said, the kind of phone, and those pictures. Names, messages, numbers and any other words are removed from the text; the pictures are kept privately on the server for 48 hours, only for the AI fixer, and never published.</li>
 <li><b>Voice recordings</b> you make for the steps stay on your phone. Only the ScreenGuide owner can share recordings with everyone, and phones then download those.</li>

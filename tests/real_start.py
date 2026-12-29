@@ -24,4 +24,20 @@ with TestClient(main.app) as c:   # runs the startup and shutdown hooks too
     assert c.post("/status/%s/remove" % sid, headers=v).status_code == 403
     assert c.post("/status/%s/remove" % sid, headers=h).json() == {"ok": True}
     assert c.post("/status", json={"title": "Send money", "steps": [{"m": ["Send money"], "s": {"en": "x"}}]}, headers=h).status_code == 400
+    # 1.28.3 Live help, the whole way through the real web framework: the phone, the helper's browser, a picture, a point, the end
+    import base64
+    jpg = b"\xff\xd8\xff" + bytes(range(256)) * 200
+    live = c.post("/live/start", headers=h).json(); at = "/live/" + live["id"]; page = c.get(at)
+    assert page.status_code == 200 and "Help on their phone (ScreenGuide)" in page.text and live["id"] in page.text
+    assert c.get(at + "/view").json() == {"v": 0, "screen": None, "phone_ago": 0, "pic": 0}
+    body = {"key": live["key"], "screen": {"app": "Clock", "ratio": 2, "items": [{"t": "Alarm", "k": "tap", "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.1}]}, "pic": base64.b64encode(jpg).decode()}
+    r = c.post(at + "/screen", json=body, headers=h); assert r.status_code == 200 and r.json() == {"point": None, "helper": True}, r.text
+    seen = c.get(at + "/view").json(); assert seen["pic"] == 1 and seen["screen"]["items"][0]["t"] == "Alarm"
+    r = c.get(at + "/pic/1"); assert r.status_code == 200 and r.content == jpg and r.headers["content-type"] == "image/jpeg" and r.headers["cache-control"] == "no-store"
+    assert c.post(at + "/point", json={"x": 0.5, "y": 0.8, "w": 0.1, "h": 0.05, "label": "", "say": "", "spot": True}).status_code == 200
+    r = c.post(at + "/screen", json={"key": live["key"], "last_point": 0}, headers=h).json(); assert r["point"]["spot"] is True and r["point"]["x"] == 0.5
+    assert c.get(at + "/pic/7").status_code == 404 and c.get(at + "/pic/x").status_code == 422 and c.get("/live/none/pic/1").status_code == 404
+    assert c.post(at + "/screen", json={**body, "key": "wrong"}, headers=h).status_code == 403
+    c.post(at + "/screen", json={"key": live["key"], "screen": {"private": True, "app": "a bank"}}, headers=h); assert c.get(at + "/pic/1").status_code == 404 and c.get(at + "/view").json()["pic"] == 0
+    c.post(at + "/end", json={"key": live["key"]}, headers=h); assert c.get(at + "/view").status_code == 404 and c.get(at).status_code == 404
 print("the server starts with the real libraries")
