@@ -699,7 +699,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.28.8"
+SERVER_VERSION = "1.28.9"
 
 
 @app.get("/health")
@@ -4835,14 +4835,22 @@ def _live_clean_screen(sc: dict) -> dict:
     return {"app": str(sc.get("app", ""))[:40], "ratio": max(0.3, min(3.0, float(sc.get("ratio") or 2.0))), "items": items}
 
 
+# 1.28.9 (the owner, 29 and 30 Dec: live help as an app of its own): the page the helper opens names the app the other person has.
+_LIVE_APPS = ("ScreenGuide", "Ngeya")
+
+
+class LiveStart(BaseModel):
+    app: str = ""           # app v0.183 and Ngeya; an older app says nothing: ScreenGuide
+
+
 @app.post("/live/start")
-async def live_start(x_app_token: str = Header(default=""), x_install_id: str = Header(default="")):
+async def live_start(body: LiveStart | None = None, x_app_token: str = Header(default=""), x_install_id: str = Header(default="")):
     install_id = _check(x_app_token, x_install_id)
     now = time.time(); _live_tidy(now)
     if sum(1 for s in LIVE.values() if s["by"] == _hash(install_id)) >= 3:
         raise HTTPException(429, "Please stop your other live help first.")
     lid, key = secrets.token_urlsafe(12), secrets.token_urlsafe(18)
-    LIVE[lid] = {"key": key, "by": _hash(install_id), "created": now, "seen": now, "helper_seen": 0.0, "screen": None, "v": 0, "pics": {},
+    LIVE[lid] = {"key": key, "app": body.app if body and body.app in _LIVE_APPS else _LIVE_APPS[0], "by": _hash(install_id), "created": now, "seen": now, "helper_seen": 0.0, "screen": None, "v": 0, "pics": {},
                  "voice": {}, "notes": 0, "answers": [], "answer": 0, "speaking": 0.0, "shown": 0,
                  "points": [], "pt": 0, "ended": False, "pt_times": deque()}
     STATS["live_started"] += 1
@@ -4961,7 +4969,7 @@ async def live_point(lid: str, body: LivePoint):
     p = {"id": s["pt"], "say": say, "label": label}
     if sound:
         p["voice"] = _live_keep(s, "helper", sound); STATS["live_voices"] += 1
-        p["say"] = say or "Your helper sent a voice note. Update ScreenGuide to hear it."   # for an app before v0.180, which only has words
+        p["say"] = say or "Your helper sent a voice note. Update %s to hear it." % s["app"]   # for an app before v0.180, which only has words
     if has_box:
         p.update(x=body.x, y=body.y, w=body.w, h=body.h)
         if body.spot:
@@ -5189,6 +5197,35 @@ window.onresize = draw; draw(); tick();
 </script></body></html>"""
 
 
+@app.get("/live/privacy", response_class=HTMLResponse)
+async def live_privacy():
+    """Ngeya's own privacy policy: it does much less than ScreenGuide, so it says much less."""
+    return HTMLResponse("""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ngeya privacy policy</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:720px;margin:16px auto;padding:0 16px}</style></head><body>
+<h1>Ngeya privacy policy</h1>
+<p>Ngeya lets someone you trust see your screen and show you where to tap. It never taps or types for you, and your helper cannot either.</p>
+<h2>When nobody is helping you</h2>
+<p>Nothing from your screen is read for anyone, kept or sent.</p>
+<h2>When you ask for help</h2>
+<ul>
+<li><b>Your screen.</b> Ngeya uses Android's Accessibility service to read the words and buttons on your screen. You choose what your helper sees: only the words, or pictures of your screen each time it changes. A picture shows what you see, also photos and messages, so choose it only for someone you trust.</li>
+<li><b>Who sees it.</b> Anyone who opens the link you send. Send it only to the person who helps you. Nothing is sent before the link is opened.</li>
+<li><b>What is never shown.</b> Password and PIN screens, and the bank and mobile money apps Ngeya recognises. Long numbers and codes are hidden or painted over on your phone before anything is sent. Ngeya cannot do that for numbers inside a photo.</li>
+<li><b>Messages and voice notes</b> between you and your helper. Ngeya records only after you tap to speak, and sends it only when you tap Send.</li>
+<li><b>How it ends.</b> Tap Stop at any time. It also ends by itself. Everything is kept in the server's memory only while the help is on, and is then gone.</li>
+</ul>
+<h2>Your helpers</h2>
+<p>If you choose a helper from your contacts, Ngeya gets only that person's name and number from your phone. They stay on your phone and are never sent to us. You can take a person off the list in the app.</p>
+<h2>What else is sent</h2>
+<ul>
+<li>A random number for your copy of the app (not your name or phone number), so the server knows which phone started the help.</li>
+<li><b>Crash reports.</b> If the app crashes, it sends where in its own code it went wrong, the app version and your phone's make and kind. Never what was on your screen.</li>
+</ul>
+<p>We do not sell your data, there are no ads, and no AI sees your screen.</p>
+<h2>Contact</h2><p>Ngeya is made by the developer of ScreenGuide. The address for questions about your data is at the end of <a href="/privacy">that app's privacy policy</a>.</p>
+</body></html>""")
+
+
 @app.get("/live/{lid}", response_class=HTMLResponse)
 async def live_page(lid: str):
     lid = re.sub(r"[^A-Za-z0-9_-]", "", lid)[:40]
@@ -5196,8 +5233,8 @@ async def live_page(lid: str):
         return HTMLResponse("<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
                             "<title>Live help ended</title></head><body style='font:17px/1.5 system-ui;margin:0;background:#FAF6EF;color:#1F1A14'>"
                             "<main style='max-width:520px;margin:0 auto;padding:24px 16px'><h2>This live help has ended</h2>"
-                            "<p>Ask them to start it again in ScreenGuide and send you a new link.</p></main></body></html>", status_code=404)
-    return HTMLResponse(_LIVE_PAGE.replace("__ID__", lid))
+                            "<p>Ask them to start it again and send you a new link.</p></main></body></html>", status_code=404)
+    return HTMLResponse(_LIVE_PAGE.replace("ScreenGuide", LIVE[lid]["app"]).replace("__ID__", lid))
 # ---- The end of live help ----
 
 
