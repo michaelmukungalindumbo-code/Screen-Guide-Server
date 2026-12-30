@@ -9,7 +9,7 @@ def phone(**k): return run(main.live_screen(lid, main.LiveScreen(key=key, **k), 
 def view(**k): return run(main.live_view(lid, **k)).body
 view(); phone(screen=page(), pic=b64(WEBP), seq=1)
 # The picture comes with the answer; a page that has it does not get it again; an older page still asks for it
-w = view(p=0); assert w["img"] == "data:image/webp;base64," + b64(WEBP) and w["from"] == w["v"] == 1 and w["pic"] == 1; assert view(v=1, p=1)["img"] == "" and view()["img"] == "" and run(main.live_pic(lid, 1)).body == WEBP
+w = view(p=0); assert w["img"] == "data:image/webp;base64," + b64(WEBP) and w["from"] == w["v"] == 1 and w["pic"] == 1; assert view(v=1, p=1)["img"] == "" and "img" not in view() and run(main.live_pic(lid, 1)).body == WEBP
 # Only our own ring is new: the words and the ring, and the same picture
 r = phone(screen=page(clean=True, ring=[.5, .5, .2, .05]), same=True, seq=2); assert "again" not in r; w = view(v=1, p=1)
 assert w["v"] == 2 and w["img"] == "" and w["from"] == 1 and w["pic"] == 2 and w["screen"]["ring"]; assert run(main.live_pic(lid, 2)).body == WEBP; assert view(v=1, p=0)["img"], "a page that lost it gets it"
@@ -22,7 +22,7 @@ phone(screen={"private": True, "app": "Bank"}, coming=True, seq=7); assert view(
 phone(screen=page(), pic=b64(WEBP), seq=8); phone(screen={"private": True, "app": "Bank"}, same=True, seq=9); assert L["pics"] == {} and view()["screen"] == {"private": True, "app": "Bank"}
 phone(screen=page()); assert view()["screen"]["items"], "an app before 0.9 has no numbers"
 # Whose network is slow
-phone(screen=page(), pic=b64(WEBP), seq=10, took=900); assert view()["slow"] == 0; phone(screen=page(), pic=b64(WEBP), seq=11, took=6500); assert view()["slow"] == 1 and main.STATS["live_up_quick"] and main.STATS["live_up_very_slow"]
+phone(screen=page(), pic=b64(WEBP), seq=10, took=900); assert view(p=0)["slow"] == 0; phone(screen=page(), pic=b64(WEBP), seq=11, took=6500); assert view(p=0)["slow"] == 1 and main.STATS["live_up_quick"] and main.STATS["live_up_very_slow"]
 # A helper whose line is slow is still there after 15 seconds; one who closed the page is not
 L["helper_seen"] = time.time() - 15; assert phone()["helper"] is True; L["helper_seen"] = time.time() - 25; assert phone()["helper"] is False
 view(); assert phone()["helper"] is True; run(main.live_left(lid)); assert phone()["helper"] is False; L["helper_seen"] = 0; run(main.live_pic(lid, L["v"])); assert phone()["helper"] is True, "they are getting a picture"

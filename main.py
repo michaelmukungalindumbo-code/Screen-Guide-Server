@@ -4968,7 +4968,7 @@ async def live_view(lid: str, v: int = 0, wait: float = 0, a: int = -1, sh: int 
     # p (1.30.0): the picture this page has. A new one comes along in this answer: asking for it was one more trip, and it could be gone by then.
     pic = s["pics"].get(s["v"]); new = s["v"] != v
     img = "data:%s;base64,%s" % (pic[0], base64.b64encode(pic[1]).decode()) if pic and new and p >= 0 and p != s["from"] else ""
-    return JSONResponse({"v": s["v"], "screen": s["screen"] if new else None, "phone_ago": int(now - s["seen"]), "img": img, "from": s["from"] if pic else 0, "slow": int(s["took"] >= _LIVE_SLOW),
+    return JSONResponse({"v": s["v"], "screen": s["screen"] if new else None, "phone_ago": int(now - s["seen"]), **({"img": img, "from": s["from"] if pic else 0, "slow": int(s["took"] >= _LIVE_SLOW)} if p >= 0 else {}),
                          "pic": s["v"] if s["v"] in s["pics"] else 0, "answers": [x for x in s["answers"] if x["id"] > a] if a >= 0 else [],
                          "answer": s["answer"], "shown": s["shown"], "speaking": speaks()})
 
