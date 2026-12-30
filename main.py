@@ -4836,11 +4836,11 @@ def _live_clean_screen(sc: dict) -> dict:
 
 
 # 1.28.9 (the owner, 29 and 30 Dec: live help as an app of its own): the page the helper opens names the app the other person has.
-_LIVE_APPS = ("ScreenGuide", "TapThere")
+_LIVE_APPS = ("ScreenGuide", "Ngeya")
 
 
 class LiveStart(BaseModel):
-    app: str = ""           # app v0.183 and TapThere; an older app says nothing: ScreenGuide
+    app: str = ""           # app v0.183 and Ngeya; an older app says nothing: ScreenGuide
 
 
 @app.post("/live/start")
@@ -5199,30 +5199,30 @@ window.onresize = draw; draw(); tick();
 
 @app.get("/live/privacy", response_class=HTMLResponse)
 async def live_privacy():
-    """TapThere's own privacy policy: it does much less than ScreenGuide, so it says much less."""
+    """Ngeya's own privacy policy: it does much less than ScreenGuide, so it says much less."""
     return HTMLResponse("""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TapThere privacy policy</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:720px;margin:16px auto;padding:0 16px}</style></head><body>
-<h1>TapThere privacy policy</h1>
-<p>TapThere lets someone you trust see your screen and show you where to tap. It never taps or types for you, and your helper cannot either.</p>
+<title>Ngeya privacy policy</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:720px;margin:16px auto;padding:0 16px}</style></head><body>
+<h1>Ngeya privacy policy</h1>
+<p>Ngeya lets someone you trust see your screen and show you where to tap. It never taps or types for you, and your helper cannot either.</p>
 <h2>When nobody is helping you</h2>
 <p>Nothing from your screen is read for anyone, kept or sent.</p>
 <h2>When you ask for help</h2>
 <ul>
-<li><b>Your screen.</b> TapThere uses Android's Accessibility service to read the words and buttons on your screen. You choose what your helper sees: only the words, or pictures of your screen each time it changes. A picture shows what you see, also photos and messages, so choose it only for someone you trust.</li>
+<li><b>Your screen.</b> Ngeya uses Android's Accessibility service to read the words and buttons on your screen. You choose what your helper sees: only the words, or pictures of your screen each time it changes. A picture shows what you see, also photos and messages, so choose it only for someone you trust.</li>
 <li><b>Who sees it.</b> Anyone who opens the link you send. Send it only to the person who helps you. Nothing is sent before the link is opened.</li>
-<li><b>What is never shown.</b> Password and PIN screens, and the bank and mobile money apps TapThere recognises. Long numbers and codes are hidden or painted over on your phone before anything is sent. TapThere cannot do that for numbers inside a photo.</li>
-<li><b>Messages and voice notes</b> between you and your helper. TapThere records only after you tap to speak, and sends it only when you tap Send.</li>
+<li><b>What is never shown.</b> Password and PIN screens, and the bank and mobile money apps Ngeya recognises. Long numbers and codes are hidden or painted over on your phone before anything is sent. Ngeya cannot do that for numbers inside a photo.</li>
+<li><b>Messages and voice notes</b> between you and your helper. Ngeya records only after you tap to speak, and sends it only when you tap Send.</li>
 <li><b>How it ends.</b> Tap Stop at any time. It also ends by itself. Everything is kept in the server's memory only while the help is on, and is then gone.</li>
 </ul>
 <h2>Your helpers</h2>
-<p>If you choose a helper from your contacts, TapThere gets only that person's name and number from your phone. They stay on your phone and are never sent to us. You can take a person off the list in the app.</p>
+<p>If you choose a helper from your contacts, Ngeya gets only that person's name and number from your phone. They stay on your phone and are never sent to us. You can take a person off the list in the app.</p>
 <h2>What else is sent</h2>
 <ul>
 <li>A random number for your copy of the app (not your name or phone number), so the server knows which phone started the help.</li>
 <li><b>Crash reports.</b> If the app crashes, it sends where in its own code it went wrong, the app version and your phone's make and kind. Never what was on your screen.</li>
 </ul>
 <p>We do not sell your data, there are no ads, and no AI sees your screen.</p>
-<h2>Contact</h2><p>TapThere is made by the developer of ScreenGuide. The address for questions about your data is at the end of <a href="/privacy">that app's privacy policy</a>.</p>
+<h2>Contact</h2><p>Ngeya is made by the developer of ScreenGuide. The address for questions about your data is at the end of <a href="/privacy">that app's privacy policy</a>.</p>
 </body></html>""")
 
 
