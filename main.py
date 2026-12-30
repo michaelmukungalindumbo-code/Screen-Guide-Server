@@ -699,7 +699,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.28.9"
+SERVER_VERSION = "1.29.0"
 
 
 @app.get("/health")
@@ -4832,7 +4832,17 @@ def _live_clean_screen(sc: dict) -> dict:
         k = it.get("k") if it.get("k") in ("tap", "text", "switch", "box", "on", "off") else "text"
         if t or k in ("tap", "switch", "box"):
             items.append({"t": t, "x": round(x, 4), "y": round(y, 4), "w": round(w, 4), "h": round(h, 4), "k": k})
-    return {"app": str(sc.get("app", ""))[:40], "ratio": max(0.3, min(3.0, float(sc.get("ratio") or 2.0))), "items": items}
+    out = {"app": str(sc.get("app", ""))[:40], "ratio": max(0.3, min(3.0, float(sc.get("ratio") or 2.0))), "items": items}
+    # 1.29.0: the picture is without the app's own ring, card and buttons (Ngeya 0.7), so the page draws the ring, where the phone says it is
+    if sc.get("clean") is True:
+        out["clean"] = True
+        try:
+            x, y, w, h = (float(v) for v in sc["ring"])
+            if 0 <= x <= 1 and 0 <= y <= 1 and 0 < w <= 1 and 0 < h <= 1:
+                out["ring"] = {"x": round(x, 4), "y": round(y, 4), "w": round(w, 4), "h": round(h, 4)}
+        except (KeyError, TypeError, ValueError):
+            pass
+    return out
 
 
 # 1.28.9 (the owner, 29 and 30 Dec: live help as an app of its own): the page the helper opens names the app the other person has.
@@ -4854,7 +4864,7 @@ async def live_start(body: LiveStart | None = None, x_app_token: str = Header(de
                  "voice": {}, "notes": 0, "answers": [], "answer": 0, "speaking": 0.0, "shown": 0,
                  "points": [], "pt": 0, "ended": False, "pt_times": deque()}
     STATS["live_started"] += 1
-    return {"id": lid, "key": key, "url": PUBLIC_URL + "/live/" + lid}
+    return {"id": lid, "key": key, "url": PUBLIC_URL + "/live/" + lid, "ring": 1}   # ring: this page draws it itself (1.29.0)
 
 
 @app.post("/live/{lid}/screen")
@@ -4981,74 +4991,87 @@ async def live_point(lid: str, body: LivePoint):
 
 # 1.28.1 (the owner, 28 Dec, a recording: "Are you sure the feature in this recording is polished?"): their screen as a phone that can be
 # read, with pictures for the small buttons; the same buttons as a list; words to send with one tap; and what went wrong, in plain words.
+# 1.29.0 (the owner, 30 Dec, two pictures of this page on a tablet: "It's not polished"): their screen was higher than the page, so the helper scrolled and saw only a part; the ring
+# was there twice; the app's own card and buttons lay over what they looked for. Now all of their screen is in sight, with one ring, and what to say is in one row.
 # 1.28.2 (the owner's phone and tablet, 29 Dec): a phone number spelled out digit by digit was there to read, so numbers are hidden here as well (for
 # phones with an app before v0.176, which hides them before they are sent); "Voice call" had a microphone; names were cut with room beside them; and
 # he waited for a ring on the helper's own phone, while the other one stayed on ScreenGuide's page, which nobody sees.
 # The phone (app v0.171) knows this page by its title: "Help on their phone (ScreenGuide)" (LiveLook.ownPage).
-_LIVE_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+_LIVE_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
 <title>Help on their phone (ScreenGuide)</title><style>
 :root{--ink:#1F1A14;--mute:#5B544B;--bg:#F3F1E7;--card:#fff;--line:#DDD5C5;--green:#145A3D;--soft:#DDF0E5;--ring:#E9A23B;--glow1:#BFE3D0;--glow2:#FBE3BC;--off:#B9B1A3;color-scheme:light}
 @media(prefers-color-scheme:dark){:root{--ink:#F2F4F5;--mute:#B5BDC2;--bg:#0E1416;--card:#1B2326;--line:#364247;--green:#1AC0A2;--soft:#12362F;--glow1:#12463D;--glow2:#3A2A12;--off:#55626A;color-scheme:dark}}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
-body{font:16px/1.4 system-ui,sans-serif;margin:0;color:var(--ink);background:radial-gradient(90% 40% at 0 0,var(--glow1),transparent),radial-gradient(80% 40% at 100% 22%,var(--glow2),transparent),var(--bg);min-height:100vh}
-main{max-width:480px;margin:0 auto;padding:14px 14px 150px}h1{font-size:21px;margin:2px 0 6px}
-#st{display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:600;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:7px 14px;max-width:100%}
+body{font:16px/1.4 system-ui,sans-serif;margin:0;color:var(--ink);background:radial-gradient(90% 40% at 0 0,var(--glow1),transparent),radial-gradient(80% 40% at 100% 22%,var(--glow2),transparent),var(--bg);position:fixed;left:0;right:0;top:var(--top,0);height:var(--vh,100%);display:flex;flex-direction:column;overflow:hidden}
+main{flex:1;min-height:0;display:flex;flex-direction:column;width:100%;max-width:1100px;margin:0 auto;padding:8px 10px 0}h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#top{display:flex;gap:8px;align-items:center;margin:0 0 8px}
+#st{flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;padding:0 4px}#st span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.2;font-size:14.5px;overflow-wrap:anywhere}#st.bad span{-webkit-line-clamp:3;font-size:13.5px}
 #st i{width:10px;height:10px;border-radius:5px;background:var(--off);flex:none}#st.on i{background:#1FA463}#st.bad i{background:#C2410C}
-.how{margin:10px 2px 12px;color:var(--mute);font-size:15px}.how b{color:var(--ink)}
-.seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:4px;margin:0 0 10px}
-.seg button{flex:1;min-height:42px;border:0;border-radius:18px;background:none;color:var(--mute);font:600 15px system-ui}.seg button[aria-pressed=true]{background:var(--green);color:#fff}
+.seg{flex:none;display:flex;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:3px}
+.seg button{min-height:38px;padding:0 13px;border:0;border-radius:18px;background:none;color:var(--mute);font:600 14.5px system-ui}.seg button[aria-pressed=true]{background:var(--green);color:#fff}
 @media(prefers-color-scheme:dark){.seg button[aria-pressed=true]{color:#0E1416}}
-#ph{position:relative;background:var(--card);border:7px solid #23282B;border-radius:30px;overflow:hidden;width:100%;box-shadow:0 8px 26px #0003;min-height:120px}
+#stage{flex:1;min-height:0;display:flex;overflow:auto;overscroll-behavior:contain;padding:2px 2px 10px}#stage:focus{outline:0}
+#ph{position:relative;background:var(--card);border:6px solid #23282B;border-radius:26px;overflow:hidden;box-shadow:0 6px 22px #0004;margin:auto;flex:none}#ph.wait{width:min(100%,420px)}
+.round{flex:none;width:44px;height:44px;border:1px solid var(--line);border-radius:22px;background:var(--card);color:var(--ink);display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
 .b{position:absolute;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center;font:600 12px/1.15 system-ui;color:var(--ink);border-radius:9px;padding:1px 4px;border:0;margin:0}
 .b span{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .tap{background:var(--soft);box-shadow:inset 0 0 0 1.5px var(--green);cursor:pointer}.box{background:var(--card);box-shadow:inset 0 0 0 1.5px var(--mute);cursor:pointer;justify-content:flex-start;color:var(--mute)}
 .text{justify-content:flex-start;text-align:left;font-weight:400;color:var(--mute);pointer-events:none;padding:0}
 .sw{background:none;cursor:pointer}.sw u{display:block;width:38px;height:22px;border-radius:11px;background:var(--off);position:relative}.sw u:after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:8px;background:#fff}.sw.on u{background:var(--green)}.sw.on u:after{left:19px}
-.used .how{display:none}
-#mic,#no,#anx{flex:none;width:48px;height:48px;border:1px solid var(--line);border-radius:24px;background:var(--soft);color:var(--ink);display:flex;align-items:center;justify-content:center;padding:0}#mic{color:var(--green)}#no{width:auto;padding:0 16px;font:700 15px system-ui;background:none}
-#rec{display:flex;gap:8px;align-items:center;max-width:480px;margin:0 auto}#rec b{flex:1;font-size:16px}#rec b:before,#spk:before{content:"";display:inline-block;width:12px;height:12px;border-radius:6px;background:#D3392B;margin-right:9px;animation:bl 1s infinite}@keyframes bl{50%{opacity:.25}}
+#mic,#key,#no,#anx,#fx{flex:none;height:46px;border:1px solid var(--line);border-radius:23px;background:var(--soft);color:var(--ink);display:flex;align-items:center;justify-content:center;gap:7px;padding:0 14px 0 11px;font:700 15px system-ui}#mic,#key{color:var(--green)}#anx,#fx{width:46px;padding:0;background:none}#no{width:auto;padding:0 16px;font:700 15px system-ui;background:none}
+#rec{display:flex;gap:8px;align-items:center;max-width:640px;margin:0 auto}#rec b{flex:1;font-size:16px}#rec b:before,#spk:before{content:"";display:inline-block;width:12px;height:12px;border-radius:6px;background:#D3392B;margin-right:9px;animation:bl 1s infinite}@keyframes bl{50%{opacity:.25}}
 #spk{padding:2px 4px 10px;font-weight:600;font-size:16px}
 #yes{font:700 15px system-ui;padding:0 22px;min-height:48px;border:0;border-radius:24px;background:var(--green);color:#fff}@media(prefers-color-scheme:dark){#yes{color:#0E1416}}
-#an{display:flex;gap:10px;align-items:center;max-width:480px;margin:0 auto 8px;background:var(--soft);border:1.5px solid var(--green);border-radius:20px;padding:8px 8px 8px 16px}#an div{flex:1;font-weight:600;font-size:17px;overflow-wrap:anywhere}#an small{display:block;font-weight:400;font-size:13.5px;color:var(--mute)}#an button{flex:none}
+#an{display:flex;gap:10px;align-items:center;max-width:640px;margin:0 auto 8px;background:var(--soft);border:1.5px solid var(--green);border-radius:20px;padding:8px 8px 8px 16px}#an div{flex:1;font-weight:600;font-size:17px;overflow-wrap:anywhere}#an small{display:block;font-weight:400;font-size:13.5px;color:var(--mute)}#an button{flex:none}
 #play{display:flex;align-items:center;gap:7px;min-height:48px;padding:0 18px 0 14px;border:0;border-radius:24px;background:var(--green);color:#fff;font:700 15px system-ui}@media(prefers-color-scheme:dark){#play{color:#0E1416}}
-[hidden]{display:none!important}@media(prefers-reduced-motion:reduce){#rec b:before,#spk:before{animation:none}}
-#ph.pic{border-width:4px;border-radius:22px;background:#000;cursor:pointer}#ph img{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-drag:none}
-.hit{position:absolute;background:none;border:0;padding:0;margin:0;border-radius:9px;cursor:pointer}.spot{position:absolute;border-radius:50%;pointer-events:none}
-.sel{outline:4px solid var(--ring);outline-offset:1px;z-index:5}.b .ic{display:block}.i{display:block;flex:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.i.f{fill:currentColor;stroke:none}.b .i{width:19px;height:19px}
+[hidden]{display:none!important}@media(prefers-reduced-motion:reduce){#rec b:before,#spk:before,.ring.wait{animation:none}}
+#ph.pic{border-width:4px;border-radius:20px;background:#000;cursor:pointer}#ph img{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-drag:none}
+.hit{position:absolute;background:none;border:0;padding:0;margin:0;border-radius:9px;cursor:pointer;-webkit-tap-highlight-color:transparent}@media(hover:hover){.hit:hover{background:#E9A23B22}}
+.sel{outline:3px solid var(--ring);outline-offset:1px;z-index:5}
+/* The ring, drawn here and not photographed: one, whole, and where the button is. wait: on its way to their phone */
+.ring{position:absolute;z-index:6;pointer-events:none;border:3px solid var(--ring);border-radius:13px;box-shadow:0 0 0 2px #0006,0 0 12px 3px #E9A23B99,inset 0 0 0 1px #0004}.ring.o{border-radius:50%}.ring.wait{animation:wt .7s ease-in-out infinite alternate}@keyframes wt{from{opacity:.4}to{opacity:1}}.b .ic{display:block}.i{display:block;flex:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.i.f{fill:currentColor;stroke:none}.b .i{width:19px;height:19px}
 .pv{padding:46px 22px;text-align:center;font-weight:600}.pv small{display:block;font-weight:400;color:var(--mute);margin-top:6px;font-size:15px}
 .pv .ask{display:inline-block;width:auto;min-height:48px;margin-top:16px;padding:0 22px;border:0;border-radius:24px;background:var(--green);color:#fff;font:700 15px system-ui}@media(prefers-color-scheme:dark){.pv .ask{color:#0E1416}}
-#ls{background:var(--card);border:1px solid var(--line);border-radius:22px;overflow:hidden}
+#ls{background:var(--card);border:1px solid var(--line);border-radius:22px;overflow:hidden;width:min(100%,560px);margin:0 auto auto;flex:none}
 #ls button{display:flex;gap:12px;align-items:center;width:100%;min-height:54px;padding:8px 14px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:600 16px/1.25 system-ui;text-align:left}
 #ls button:last-child{border:0}#ls button em{flex:none;width:34px;height:34px;border-radius:10px;background:var(--soft);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:16px}#ls button.sel{outline-offset:-4px;border-radius:14px}
 #ls p{padding:18px;margin:0;color:var(--mute)}
-details{margin:16px 2px 0;color:var(--mute);font-size:15px}summary{cursor:pointer;font-weight:600;min-height:32px}
-#bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
-#bar>div,#bar form{max-width:480px;margin:0 auto}
-#q{display:flex;gap:8px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}#q button{flex:none;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:20px;background:none;color:var(--ink);font:600 14.5px system-ui}
+#sheet{position:fixed;left:0;right:0;top:0;bottom:0;z-index:20;background:#0009;display:flex;align-items:flex-end;justify-content:center}#sheet>div{width:100%;max-width:520px;background:var(--card);border-radius:26px 26px 0 0;padding:22px 20px calc(20px + env(safe-area-inset-bottom))}#sheet h2{font-size:21px;margin:0 0 8px}#sheet p{margin:0 0 12px;color:var(--mute);font-size:16px}#sheet p b{color:var(--ink)}#sheet button{width:100%;min-height:52px;border:0;border-radius:26px;background:var(--green);color:#fff;font:700 17px system-ui;margin-top:6px}@media(prefers-color-scheme:dark){#sheet button{color:#0E1416}}@media(min-width:620px){#sheet{align-items:center}#sheet>div{border-radius:26px}}
+#bar{flex:none;background:var(--card);border-top:1px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom))}#say2{display:flex;gap:8px;align-items:center}#say2[hidden]+form{margin-top:0}
+#bar>div,#bar form{max-width:640px;margin:0 auto}#bar>#an{margin-bottom:9px}
+#q{flex:1;min-width:0;display:flex;gap:8px;overflow-x:auto;padding:0 26px 0 2px;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 26px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 26px),transparent)}#q::-webkit-scrollbar{display:none}#q button{flex:none;min-height:46px;padding:0 15px;border:1px solid var(--line);border-radius:23px;background:none;color:var(--ink);font:600 14.5px system-ui}
 form{display:flex;gap:8px}input{flex:1;min-width:0;font:16px system-ui;padding:12px 16px;border:1px solid var(--line);border-radius:24px;background:var(--bg);color:var(--ink)}
-#go{font:700 15px system-ui;padding:0 20px;min-height:48px;border:0;border-radius:24px;background:var(--green);color:#fff}@media(prefers-color-scheme:dark){#go{color:#0E1416}}
-#ok.top{bottom:auto;top:12px}
-#ok{position:fixed;left:50%;transform:translate(-50%,20px);bottom:134px;background:#23282B;color:#fff;font-weight:600;font-size:15px;padding:11px 18px;border-radius:22px;opacity:0;transition:.18s;pointer-events:none;max-width:88%;width:max-content;text-align:center}#ok.up{opacity:1;transform:translate(-50%,0)}
+#go{font:700 15px system-ui;padding:0 20px;min-height:46px;border:0;border-radius:24px;background:var(--green);color:#fff}@media(prefers-color-scheme:dark){#go{color:#0E1416}}
+#ok.top{bottom:auto;top:62px}
+#ok{position:fixed;left:50%;transform:translate(-50%,20px);bottom:84px;z-index:9;box-shadow:0 0 0 1px #ffffff2b,0 4px 14px #0006;background:#23282B;color:#fff;font-weight:600;font-size:15px;padding:11px 18px;border-radius:22px;opacity:0;transition:.18s;pointer-events:none;max-width:88%;width:max-content;text-align:center}#ok.up{opacity:1;transform:translate(-50%,0)}
 button:focus-visible,input:focus-visible,.b:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){#ok{transition:none}}
 </style></head><body><main><h1>Help on their phone</h1>
-<div id="st" role="status"><i></i><span>Connecting…</span></div>
-<p class="how"><b>You are the helper. Tap what they should tap.</b> The ring shows on their phone, not on yours, and a voice says it. You can never tap for them.</p>
-<div class="seg" role="group" aria-label="How to see it"><button id="s1" aria-pressed="true">Their screen</button><button id="s2" aria-pressed="false">List of buttons</button></div>
-<div id="ph"></div><div id="ls" hidden></div>
-<details><summary>What can I see?</summary><span id="see">Only the words on their screen, never pictures. Their passwords and money apps are never shown. Long numbers show as ••••. They can stop at any time.</span></details></main>
+<div id="top"><div id="st" role="status"><i></i><span>Connecting…</span></div>
+<div class="seg" role="group" aria-label="How to see it"><button id="s1" aria-pressed="true">Screen</button><button id="s2" aria-pressed="false" aria-label="List of buttons">List</button></div><button id="big" class="round" aria-label="Larger" aria-pressed="false"></button><button id="info" class="round" aria-label="How it works, and what you can see"></button></div>
+<div id="stage"><div id="ph" class="wait"></div><div id="ls" hidden></div></div></main>
+<div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sh1" hidden><div><h2 id="sh1">You are the helper.</h2><p><b>Tap what they should tap.</b> The ring shows on their phone, not on yours, and a voice says it. You can never tap for them.</p><p><span id="see">Only the words on their screen, never pictures. Their passwords and money apps are never shown. Long numbers show as ••••. They can stop at any time.</span></p><button id="shx">Start helping</button></div></div>
 <div id="bar"><div id="an" role="status" hidden><div><small>They answer</small><span id="ant"></span></div><button id="play" type="button" hidden>Listen</button><button id="anx" type="button" aria-label="Close"></button></div>
-<div id="spk" role="status" hidden>They are speaking to you. Please wait.</div><div id="q"></div><form id="f"><input id="say" maxlength="160" aria-label="Write to them" placeholder="Write to them"><button id="mic" type="button" aria-label="Speak to them"></button><button id="go">Send</button></form>
+<div id="spk" role="status" hidden>They are speaking to you. Please wait.</div><div id="say2"><button id="mic" type="button" aria-label="Speak to them">Speak</button><button id="key" type="button" aria-label="Type to them">Type</button><div id="q"></div></div><form id="f" hidden><button id="fx" type="button" aria-label="Close"></button><input id="say" maxlength="160" aria-label="Write to them" placeholder="Write to them"><button id="go">Send</button></form>
 <div id="rec" role="status" hidden><b id="rt">Speak now</b><button id="no" type="button">Cancel</button><button id="yes" type="button">Send</button></div></div><div id="ok" role="status"></div>
 <script>
 const ID = "__ID__"; let v = 0, screen = null, sel = "", list = false, over = false, shot = null, lost = 0, an = 0, seen = 0, sp = 0, last = 0, lastRing = false;
 const $ = i => document.getElementById(i), ph = $("ph"), ls = $("ls"), st = $("st");
 const key = it => it.t + "|" + it.x + "|" + it.y, typed = it => it.k === "box", sw = it => it.k === "on" || it.k === "off" || it.k === "switch";
 // ScreenGuide's own drawings, the same lines as in the app: every phone has its own emoji, and they looked like another app's (1.28.6)
-const I = {mic: "M12 2.5a3 3 0 0 1 3 3V11a3 3 0 0 1-6 0V5.5a3 3 0 0 1 3-3zM18.5 11a6.5 6.5 0 0 1-13 0M12 17.5v4M8.5 21.5h7", play: "M8 5l11 7-11 7z", close: "M6 6l12 12M18 6L6 18", back: "M15 5l-7 7 7 7", search: "M16.5 10.5a6 6 0 1 1-12 0a6 6 0 1 1 12 0M15 15l5 5", more: "M13.7 5a1.7 1.7 0 1 1-3.4 0a1.7 1.7 0 1 1 3.4 0M13.7 12a1.7 1.7 0 1 1-3.4 0a1.7 1.7 0 1 1 3.4 0M13.7 19a1.7 1.7 0 1 1-3.4 0a1.7 1.7 0 1 1 3.4 0", send: "M12 19V5M5.5 11.5L12 5l6.5 6.5", call: "M5 4h3.6l1.8 4.6-2.2 1.6q1.6 3.6 5.4 5.4l1.8-2.2 4.6 1.8V19q0 1.4-1.6 1.4Q4 19 3.6 5.6 3.6 4 5 4z", menu: "M4 7h16M4 12h16M4 17h10", chat: "M4 5.5Q4 4 5.5 4h13Q20 4 20 5.5V15q0 1.5-1.5 1.5H9l-5 4z", camera: "M4.5 7.5H8L9.5 5h5L16 7.5h3.5Q21 7.5 21 9v8.5q0 1.5-1.5 1.5h-15Q3 19 3 17.5V9q0-1.5 1.5-1.5zM15.4 13a3.4 3.4 0 1 1-6.8 0a3.4 3.4 0 1 1 6.8 0", clip: "M19.5 11.5l-7.8 7.6a4.6 4.6 0 0 1-6.5-6.5l8-7.9a3.1 3.1 0 0 1 4.4 4.4l-7.9 7.7a1.5 1.5 0 0 1-2.1-2.1l7-6.9", smile: "M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0M8.3 14.2q3.7 4 7.4 0M9 9.3v.3M15 9.3v.3", home: "M3.5 11.5L12 4l8.5 7.5M6 9.5V20h12V9.5", video: "M4.5 6.5h9Q15 6.5 15 8v8q0 1.5-1.5 1.5h-9Q3 17.5 3 16V8q0-1.5 1.5-1.5zM15 11l6-3.5v9L15 13", scan: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M6 12h12", edit: "M15.5 4.5l4 4-11 11L4 20l.5-4.5zM13 20h7", trash: "M4 6.5h16M6 6.5l1 14h10l1-14M9 6.5l.5-3h5l.5 3", gear: "M17.6 12a5.6 5.6 0 1 1-11.2 0a5.6 5.6 0 1 1 11.2 0M13.6 12a1.6 1.6 0 1 1-3.2 0a1.6 1.6 0 1 1 3.2 0M18.6 12L21 12M16.67 16.67L18.36 18.36M12 18.6L12 21M7.333 16.67L5.636 18.36M5.4 12L3 12M7.333 7.333L5.636 5.636M12 5.4L12 3M16.67 7.333L18.36 5.636", plus: "M12 5v14M5 12h14", share: "M20.6 5.5a2.6 2.6 0 1 1-5.2 0a2.6 2.6 0 1 1 5.2 0M8.6 12a2.6 2.6 0 1 1-5.2 0a2.6 2.6 0 1 1 5.2 0M20.6 18.5a2.6 2.6 0 1 1-5.2 0a2.6 2.6 0 1 1 5.2 0M8.4 10.7l7.2-3.9M8.4 13.3l7.2 3.9", refresh: "M19.52 14.74A8 8 0 1 1 17.14 5.87M13.1 5.9h4l-.6-4", on: "M8 7h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 7zM17.8 12a1.8 1.8 0 1 1-3.6 0a1.8 1.8 0 1 1 3.6 0", off: "M8 7h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 7zM9.8 12a1.8 1.8 0 1 1-3.6 0a1.8 1.8 0 1 1 3.6 0", dot: "M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0"};
+const I = {mic: "M12 2.5a3 3 0 0 1 3 3V11a3 3 0 0 1-6 0V5.5a3 3 0 0 1 3-3zM18.5 11a6.5 6.5 0 0 1-13 0M12 17.5v4M8.5 21.5h7", play: "M8 5l11 7-11 7z", close: "M6 6l12 12M18 6L6 18", back: "M15 5l-7 7 7 7", search: "M16.5 10.5a6 6 0 1 1-12 0a6 6 0 1 1 12 0M15 15l5 5", small: "M16.5 10.5a6 6 0 1 1-12 0a6 6 0 1 1 12 0M15 15l5 5M8 10.5h5", large: "M16.5 10.5a6 6 0 1 1-12 0a6 6 0 1 1 12 0M15 15l5 5M10.5 8v5M8 10.5h5", info: "M20.5 12a8.5 8.5 0 1 1-17 0a8.5 8.5 0 1 1 17 0M12 11v5.5M12 7.6v.2", keys: "M5 5.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-14a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2M7.5 10v.2M12 10v.2M16.5 10v.2M8.5 14.5h7", more: "M13.7 5a1.7 1.7 0 1 1-3.4 0a1.7 1.7 0 1 1 3.4 0M13.7 12a1.7 1.7 0 1 1-3.4 0a1.7 1.7 0 1 1 3.4 0M13.7 19a1.7 1.7 0 1 1-3.4 0a1.7 1.7 0 1 1 3.4 0", send: "M12 19V5M5.5 11.5L12 5l6.5 6.5", call: "M5 4h3.6l1.8 4.6-2.2 1.6q1.6 3.6 5.4 5.4l1.8-2.2 4.6 1.8V19q0 1.4-1.6 1.4Q4 19 3.6 5.6 3.6 4 5 4z", menu: "M4 7h16M4 12h16M4 17h10", chat: "M4 5.5Q4 4 5.5 4h13Q20 4 20 5.5V15q0 1.5-1.5 1.5H9l-5 4z", camera: "M4.5 7.5H8L9.5 5h5L16 7.5h3.5Q21 7.5 21 9v8.5q0 1.5-1.5 1.5h-15Q3 19 3 17.5V9q0-1.5 1.5-1.5zM15.4 13a3.4 3.4 0 1 1-6.8 0a3.4 3.4 0 1 1 6.8 0", clip: "M19.5 11.5l-7.8 7.6a4.6 4.6 0 0 1-6.5-6.5l8-7.9a3.1 3.1 0 0 1 4.4 4.4l-7.9 7.7a1.5 1.5 0 0 1-2.1-2.1l7-6.9", smile: "M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0M8.3 14.2q3.7 4 7.4 0M9 9.3v.3M15 9.3v.3", home: "M3.5 11.5L12 4l8.5 7.5M6 9.5V20h12V9.5", video: "M4.5 6.5h9Q15 6.5 15 8v8q0 1.5-1.5 1.5h-9Q3 17.5 3 16V8q0-1.5 1.5-1.5zM15 11l6-3.5v9L15 13", scan: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M6 12h12", edit: "M15.5 4.5l4 4-11 11L4 20l.5-4.5zM13 20h7", trash: "M4 6.5h16M6 6.5l1 14h10l1-14M9 6.5l.5-3h5l.5 3", gear: "M17.6 12a5.6 5.6 0 1 1-11.2 0a5.6 5.6 0 1 1 11.2 0M13.6 12a1.6 1.6 0 1 1-3.2 0a1.6 1.6 0 1 1 3.2 0M18.6 12L21 12M16.67 16.67L18.36 18.36M12 18.6L12 21M7.333 16.67L5.636 18.36M5.4 12L3 12M7.333 7.333L5.636 5.636M12 5.4L12 3M16.67 7.333L18.36 5.636", plus: "M12 5v14M5 12h14", share: "M20.6 5.5a2.6 2.6 0 1 1-5.2 0a2.6 2.6 0 1 1 5.2 0M8.6 12a2.6 2.6 0 1 1-5.2 0a2.6 2.6 0 1 1 5.2 0M20.6 18.5a2.6 2.6 0 1 1-5.2 0a2.6 2.6 0 1 1 5.2 0M8.4 10.7l7.2-3.9M8.4 13.3l7.2 3.9", refresh: "M19.52 14.74A8 8 0 1 1 17.14 5.87M13.1 5.9h4l-.6-4", on: "M8 7h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 7zM17.8 12a1.8 1.8 0 1 1-3.6 0a1.8 1.8 0 1 1 3.6 0", off: "M8 7h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 7zM9.8 12a1.8 1.8 0 1 1-3.6 0a1.8 1.8 0 1 1 3.6 0", dot: "M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0"};
 const ico = n => { const g = document.createElementNS("http://www.w3.org/2000/svg", "svg"), d = document.createElementNS("http://www.w3.org/2000/svg", "path"); g.setAttribute("viewBox", "0 0 24 24"); g.setAttribute("class", n === "play" || n === "more" ? "i f" : "i"); g.setAttribute("aria-hidden", "true"); d.setAttribute("d", I[n]); g.appendChild(d); return g; };
-$("mic").append(ico("mic")); $("anx").append(ico("close")); $("play").prepend(ico("play"));
-const pics = [[/^(back|navigate up|go back)$/i, "back"], [/^(close|dismiss|clear.*|cancel)$/i, "close"], [/search/i, "search"], [/^(more options|menu|more|options|customi[sz]e and control.*)$/i, "more"], [/^(send|send sms)$/i, "send"], [/^((voice|phone) )?call\\b/i, "call"], [/^voice (search|input|typing|message)|speak|microphone/i, "mic"], [/^(open |navigation |show )*(navigation )?drawer$/i, "menu"], [/^send (a )?message\\b/i, "chat"],
+$("mic").prepend(ico("mic")); $("key").prepend(ico("keys")); $("anx").append(ico("close")); $("fx").append(ico("close")); $("play").prepend(ico("play")); $("big").append(ico("large")); $("info").append(ico("info"));
+// The room there is, also while the keyboard is open (an iPhone tells it only this way)
+let typing = false, big = false, wide = 0;
+const room = () => { const w = window.visualViewport, d = document.documentElement.style; d.setProperty("--vh", Math.round(w ? w.height : innerHeight) + "px"); d.setProperty("--top", Math.round(w ? w.offsetTop : 0) + "px"); };
+// How wide their screen is drawn: all of it in sight. Larger, or too small to tap otherwise: as wide as the page, and it scrolls.
+function size(ratio) {
+  const s = $("stage"), W = s.clientWidth - 4, H = s.clientHeight - 12, edge = screen && screen.pic ? 8 : 12; if (typing && wide) return wide;
+  const fit = Math.min(W, (H - edge) / ratio + edge), read = screen.pic ? 170 : Math.min(W, 340);   // words need more room than a picture
+  return wide = Math.floor(big || fit < 170 ? Math.min(W, 520) : Math.max(fit, read));
+}
+const pics = [[/^(back|navigate up|go back)$/i, "back"], [/^(close|dismiss|clear.*|cancel)$/i, "close"], [/search/i, "search"], [/^(more options|menu|more|options|customi[sz]e and control.*)$|^more actions\\b/i, "more"], [/^(send|send sms)$/i, "send"], [/^((voice|phone) )?call\\b/i, "call"], [/^voice (search|input|typing|message)|speak|microphone/i, "mic"], [/^(open |navigation |show )*(navigation )?drawer$/i, "menu"], [/^send (a )?message\\b/i, "chat"],
   [/camera/i, "camera"], [/attach/i, "clip"], [/emoji/i, "smile"], [/^(home|open the home page)$/i, "home"], [/^make a call$/i, "call"], [/video call/i, "video"], [/^(qr|scan qr)\\b.*$/i, "scan"], [/^edit$/i, "edit"], [/^delete$/i, "trash"], [/settings/i, "gear"], [/^(add|new|create)\\b/i, "plus"], [/share/i, "share"], [/refresh|reload/i, "refresh"]];
 const pic = t => (pics.find(p => p[0].test(t)) || [])[1];
 const dots = "••••", hide = t => t.replace(/(^|\\D)\\d{4}(?=[-\\/.]\\d{1,2}[-\\/.]\\d{1,2}(?!\\d))/g, "$1" + dots).replace(/(\\d{1,2}[-\\/.]\\d{1,2}[-\\/.])\\d{4}(?!\\d)/g, "$1" + dots)
@@ -5068,11 +5091,20 @@ function tidy(all) {
 const short = t => { const u = t.replace(/[\\s,;:+(]*•{4}[\\s)]*$/, ""); return /\\p{L}/u.test(u) ? u : t; }, some = t => t.length > 60 ? t.slice(0, 58).trim() + "…" : t;
 const pen = document.createElement("canvas").getContext("2d"), long = (t, px) => { pen.font = "600 " + px + "px system-ui"; return pen.measureText(t).width + 12; };
 function state(cls, t) { st.className = cls; st.lastElementChild.textContent = t; }
-let okT; function ok(t) { $("ok").textContent = t; $("ok").classList.toggle("top", !!(screen && screen.pic && !list)); $("ok").classList.add("up");   // never over the button they just tapped
+let okT; function ok(t) { $("ok").textContent = t; $("ok").classList.toggle("top", !!(mine && !list && mine.y > .55)); $("ok").classList.add("up");   // never over the button they just tapped
   clearTimeout(okT); okT = setTimeout(() => $("ok").classList.remove("up"), 2600); }
-function choose(it, el) { sel = key(it); document.querySelectorAll(".sel").forEach(e => e.classList.remove("sel")); el.classList.add("sel"); point(it, ""); }
+function choose(it, el) { sel = key(it); document.querySelectorAll(".sel").forEach(e => e.classList.remove("sel")); if (list || !screen.pic) el.classList.add("sel"); point(it, ""); }
+// The ring on this page. mine: what was tapped here, until their phone shows it. Then the phone tells where it is (screen.ring), or it is in the picture itself (an older app).
+let mine = null;
+function mark(W, H) {
+  ph.querySelectorAll(".ring").forEach(e => e.remove()); if (list || !screen || !screen.pic) return;
+  const at = mine || (screen.clean && screen.ring); if (!at) return;
+  const d = document.createElement("div"), g = 5, w = Math.max(22, at.w * W) + 2 * g, h = Math.max(22, at.h * H) + 2 * g;
+  d.className = "ring" + (mine && !mine.seen ? " wait" : "") + (at.k === "spot" ? " o" : ""); d.style.cssText = `left:${Math.max(1, Math.min(W - w - 1, at.x * W - g))}px;top:${Math.max(1, Math.min(H - h - 1, at.y * H - g))}px;width:${Math.min(w, W - 2)}px;height:${h}px`; ph.appendChild(d);
+}
+const remark = () => { if (screen && screen.pic && !list) { const W = ph.clientWidth, H = ph.clientHeight; mark(W, H); } };
 function draw() {
-  ph.className = screen && screen.pic && !list ? "pic" : ""; ph.hidden = list; ls.hidden = !list; ph.innerHTML = ls.innerHTML = "";
+  ph.className = screen && screen.pic && !list ? "pic" : ""; ph.hidden = list; ls.hidden = !list; $("big").hidden = list || !screen || screen.private; ph.innerHTML = ls.innerHTML = ""; if (!screen || screen.private) { ph.classList.add("wait"); ph.style.width = ""; }
   if (!screen) { ph.style.height = ""; ph.innerHTML = '<div class="pv">Waiting for their screen…</div>'; ls.innerHTML = "<p>Waiting for their screen…</p>"; return; }
   if (screen.private) {
     const own = screen.app === "your own page", inside = screen.app === "ScreenGuide"; ph.style.height = "";
@@ -5080,8 +5112,9 @@ function draw() {
     const s = document.createElement("small"); s.textContent = own ? "Open it on another phone, or send it to someone you trust." : inside ? "You cannot see that app. Ask them to go to their home screen and open the app they need help with. Then you will see it here." : "You will see the next screen as soon as they open it."; d.appendChild(s);
     if (inside) { const b = document.createElement("button"); b.className = "ask"; b.textContent = "Ask them now"; b.onclick = () => point(null, "Please go to your home screen, and open the app you need help with."); d.appendChild(b); } (list ? ls : ph).appendChild(d); return;
   }
-  const W = ph.clientWidth || 340, H = W * (screen.ratio || 2); ph.style.height = (H + (screen.pic ? 8 : 14)) + "px";
-  if (!list && screen.pic) { picture(W, H); return; }
+  const edge = screen.pic ? 8 : 12, ratio = screen.ratio || 2, all = size(ratio), W = all - edge, H = W * ratio; ph.style.width = all + "px"; ph.style.height = (H + edge) + "px";
+  if (!list && screen.pic) { picture(W, H); mark(W, H); return; }
+  if (!list) mark(W, H);
   const shown = list ? [] : tidy(screen.items);
   if (!list) [...shown].sort((a, b) => b.w * b.h - a.w * a.h).forEach(it => {
     const tap = it.k !== "text", d = document.createElement(tap ? "button" : "div"), h = Math.max(tap ? 24 : 16, it.h * H); let w = Math.max(tap ? 26 : 10, it.w * W);
@@ -5119,15 +5152,14 @@ const SEE = $("see").textContent, SEEN = "A picture of their screen, each time i
 function picture(W, H) {
   ph.appendChild(shot);
   screen.items.filter(it => it.k !== "text" && it.w * it.h < .25).sort((a, b) => b.w * b.h - a.w * a.h).forEach(it => {
-    const d = document.createElement("button"), w = Math.max(24, it.w * W), h = Math.max(24, it.h * H); d.className = "hit" + (key(it) === sel ? " sel" : "");
+    const d = document.createElement("button"), w = Math.max(24, it.w * W), h = Math.max(24, it.h * H); d.className = "hit";
     d.style.cssText = `left:${Math.min(it.x * W, W - w)}px;top:${Math.min(it.y * H, H - h)}px;width:${w}px;height:${h}px`; d.setAttribute("aria-label", short(name(it)) || (typed(it) ? "Box to type in" : sw(it) ? "Switch" : "Button"));
-    d.onclick = e => { e.stopPropagation(); ph.querySelectorAll(".spot").forEach(x => x.remove()); choose(it, d); }; ph.appendChild(d);
+    d.onclick = e => { e.stopPropagation(); choose(it, d); }; ph.appendChild(d);
   });
   ph.onclick = e => {
     if (!screen || !screen.pic || list) return;
-    const b = ph.getBoundingClientRect(), R = 22, x = Math.max(R, Math.min(W - R, e.clientX - b.left - ph.clientLeft)), y = Math.max(R, Math.min(H - R, e.clientY - b.top - ph.clientTop));
-    ph.querySelectorAll(".spot").forEach(o => o.remove()); ph.querySelectorAll(".sel").forEach(o => o.classList.remove("sel")); sel = "";
-    const d = document.createElement("div"); d.className = "spot sel"; d.style.cssText = `left:${x - R}px;top:${y - R}px;width:${2 * R}px;height:${2 * R}px`; ph.appendChild(d);
+    const b = ph.getBoundingClientRect(), R = 18, x = Math.max(R, Math.min(W - R, e.clientX - b.left - ph.clientLeft)), y = Math.max(R, Math.min(H - R, e.clientY - b.top - ph.clientTop));
+    sel = "";
     point({t: "", n: "", k: "spot", x: (x - R) / W, y: (y - R) / H, w: 2 * R / W, h: 2 * R / H}, "");
   };
 }
@@ -5145,7 +5177,7 @@ function answer(x) {
 $("play").onclick = () => { if (au) { au.currentTime = 0; au.play().catch(() => ok("Could not play it. Try again.")); } }; $("anx").onclick = () => { if (au) au.pause(); $("an").hidden = true; };
 // Speaking to them: tap the microphone, speak, tap Send
 let rec = null, wanted = false, recAt = 0, recT = 0;
-const recShow = on => { $("rec").hidden = !on; $("f").hidden = $("q").hidden = on; };
+const recShow = on => { $("rec").hidden = !on; $("say2").hidden = on; if (on) $("f").hidden = true; };
 const recTime = () => { const t = Math.floor((Date.now() - recAt) / 1000); $("rt").textContent = "Speak now  0:" + String(t).padStart(2, "0"); if (t >= 59) recEnd(true); };
 function recEnd(send) { wanted = send; clearInterval(recT); recShow(false); if (rec && rec.state !== "inactive") rec.stop(); }
 $("mic").hidden = !(window.MediaRecorder && navigator.mediaDevices);
@@ -5162,38 +5194,44 @@ $("mic").onclick = async () => {
 $("yes").onclick = () => recEnd(true); $("no").onclick = () => recEnd(false);
 async function point(it, say, voice) {
   if (over) return;
+  if (it) { mine = {x: it.x, y: it.y, w: it.w, h: it.h, k: it.k, seen: false}; remark(); }
   const body = it ? {x: it.x, y: it.y, w: it.w, h: it.h, label: it.t || "", say, spot: it.k === "spot"} : {say, voice: voice || ""};
   try {
     const r = await fetch("/live/" + ID + "/point", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
     if (r.ok) { last = (await r.json()).id; lastRing = !!it; }
-    if (r.ok) document.body.classList.add("used");   // they know how it works now: more room for the screen
+    if (it) { if (r.ok) mine.id = last; else { mine = null; remark(); } }
     ok(r.ok ? (it ? "The ring is on " + (name(it) ? "“" + some(short(name(it))) + "”" : typed(it) ? "the box to type in" : it.k === "spot" ? "that place" : "it") : voice ? "Your voice note is sent" : "Sent: “" + some(say) + "”") : r.status === 429 ? "Wait a moment, then try again." : "Could not send. Try again.");
-  } catch (e) { ok("No connection. Try again."); }
+  } catch (e) { if (it) { mine = null; remark(); } ok("No connection. Try again."); }
 }
 ["Scroll down", "Scroll up", "Go back", "Wait a moment", "Yes, that one", "Well done!"].forEach(t => { const b = document.createElement("button"); b.type = "button"; b.textContent = t; b.onclick = () => point(null, t); $("q").appendChild(b); });
-$("f").onsubmit = e => { e.preventDefault(); const s = $("say"); if (s.value.trim()) { point(null, s.value.trim()); s.value = ""; } };
+const type = on => { typing = on; $("say2").hidden = on; $("f").hidden = !on; if (on) $("say").focus(); else { $("say").blur(); setTimeout(() => { room(); draw(); }, 250); } };
+$("key").onclick = () => type(true); $("fx").onclick = () => type(false);
+$("f").onsubmit = e => { e.preventDefault(); const s = $("say"); if (s.value.trim()) { point(null, s.value.trim()); s.value = ""; type(false); } };
+const sheet = on => { $("sheet").hidden = !on; if (on) $("shx").focus(); }; $("info").onclick = () => { $("shx").textContent = "Close"; sheet(true); };
+$("shx").onclick = () => { sheet(false); try { localStorage.setItem("helper", "1"); } catch (e) {} }; let been = false; try { been = !!localStorage.getItem("helper"); } catch (e) {} if (!been) sheet(true);
+$("big").onclick = () => { big = !big; $("big").setAttribute("aria-pressed", big); $("big").setAttribute("aria-label", big ? "Smaller" : "Larger"); $("big").innerHTML = ""; $("big").append(big ? ico("small") : ico("large")); draw(); };
 const tab = l => { list = l; $("s1").setAttribute("aria-pressed", !l); $("s2").setAttribute("aria-pressed", l); draw(); }; $("s1").onclick = () => tab(false); $("s2").onclick = () => tab(true);
 let fail = false;
 async function tick() {
   fail = false;
   try {
     const r = await fetch("/live/" + ID + "/view?wait=8&v=" + v + "&a=" + an + "&sh=" + seen + "&sp=" + sp);
-    if (r.status === 404) { over = true; screen = shot = null; ph.className = ""; state("bad", "This live help has ended. Thank you for helping."); ph.style.height = ""; ph.innerHTML = '<div class="pv">Live help has ended<small>Ask them to start it again if they need more help.</small></div>'; ph.hidden = false; ls.hidden = true; $("bar").hidden = true; return; }
+    if (r.status === 404) { over = true; screen = shot = null; ph.className = "wait"; $("big").hidden = true; state("bad", "This live help has ended. Thank you for helping."); ph.style.height = ph.style.width = ""; ph.innerHTML = '<div class="pv">Live help has ended<small>Ask them to start it again if they need more help.</small></div>'; ph.hidden = false; ls.hidden = true; $("bar").hidden = true; return; }
     if (!r.ok) throw new Error("" + r.status);
     const j = await r.json();
     (j.answers || []).forEach(answer); an = j.answer || 0; sp = j.speaking || 0; $("spk").hidden = !sp;   // the line at the top may be out of sight (the owner's test, 29 Dec)
-    if ((j.shown || 0) !== seen) { seen = j.shown || 0; if (seen === last) ok(lastRing ? "✓ They see your ring" : "✓ They have it"); }   // told by their phone, before the next picture
+    if ((j.shown || 0) !== seen) { seen = j.shown || 0; if (mine && seen >= mine.id) { mine.seen = true; remark(); } if (seen === last) ok(lastRing ? "✓ They see your ring" : "✓ They have it"); }   // told by their phone, before the next picture
     if (j.screen) {
       const im = j.pic ? await load(j.pic) : null;
       if (!j.pic || im || lost > 1) {   // a picture that is gone already: ask again, for the next one
-        if (j.v !== v) sel = ""; screen = j.screen; shot = im; screen.pic = !!im; (screen.items || []).forEach(it => it.n = words(it.t || "")); v = j.v; $("see").textContent = im ? SEEN : SEE; draw();
+        if (j.v !== v) { sel = ""; if (mine && (mine.seen || !j.screen.clean)) mine = null; } screen = j.screen; shot = im; screen.pic = !!im; (screen.items || []).forEach(it => it.n = words(it.t || "")); v = j.v; $("see").textContent = im ? SEEN : SEE; draw();
       }
     }
     if (j.phone_ago > 12) state("bad", "Their phone is not answering. Are they online?"); else if (!screen) state("", "Waiting for their screen…"); else if (sp) state("on", "They are speaking to you…"); else state("on", screen.private ? "Connected" : screen.app === "Home screen" ? "They are on their home screen" : "They are in " + (screen.app || "an app"));
   } catch (e) { fail = true; state("bad", "No connection. Trying again…"); }
   setTimeout(tick, fail ? 1500 : 80);
 }
-window.onresize = draw; draw(); tick();
+const again = () => { room(); draw(); }; window.onresize = again; if (window.visualViewport) visualViewport.addEventListener("resize", again); again(); tick();
 </script></body></html>"""
 
 
