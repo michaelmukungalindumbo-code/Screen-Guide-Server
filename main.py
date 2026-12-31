@@ -699,7 +699,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.29.0"
+SERVER_VERSION = "1.30.0"
 
 
 @app.get("/health")
@@ -4716,7 +4716,12 @@ async def admin_shares(key: str = "", promote: str = "", by: str = "", keywords:
 # of a password, bank or money screen. Only the newest two are kept, in memory, while the helper is there. Never logged, never saved.
 # 1.28.5 (the owner, 29 Dec: "how can the person receiving instructions communicate", "voice notes can do"): both can speak. A voice note goes to
 # the other one at once; the newest three each way are kept, in memory only, until live help ends. The person can also answer with one tap.
+# 1.30.0 (the owner, 30 Dec: "I tried using independent mobile networks, MTN and Airtel, the response time is taking forever"). On a weak network the
+# new page took ten seconds and more to reach the helper; the ring was quick. The ring is no reason for a new picture (same); the picture comes with the
+# answer, not with a question of its own; a helper whose line is slow is not "gone" (they were after 8 seconds, and everything began again); a tap
+# that got lost is sent again and still gives one ring (cid); and both sides are told whose network is slow (took).
 LIVE: dict = {}
+_LIVE_HERE, _LIVE_SLOW = 20, 4000   # seconds without a word from the helper's page before they count as gone; a picture that took so many ms: a slow network
 _LIVE_IDLE, _LIVE_MAX = 15 * 60, 2 * 3600
 _LIVE_PIC, _LIVE_PICS, _LIVE_AWAY = 300_000, 60_000_000, 60   # one picture; all of them together; seconds without the helper
 _LIVE_VOICE, _LIVE_VOICES = 500_000, 3   # one voice note (a minute is about 200 KB); how many are kept each way
@@ -4798,6 +4803,10 @@ class LiveScreen(BaseModel):
     shown: int = 0          # app v0.180: what the helper pointed at last is on their screen now
     wait: float = 0         # app v0.179: nothing to send, so keep the line open this many seconds for what the helper points at
     pic: str = ""           # app v0.177: the picture that goes with this screen, if they chose to show it
+    same: bool = False      # Ngeya 0.9: only our own ring or the words changed; the picture is still the one before
+    took: int = 0           # Ngeya 0.9: how long the last picture was on its way, in ms
+    coming: bool = False    # Ngeya 0.9, on a slow network only: a new page, and its picture comes in a moment
+    seq: int = 0            # Ngeya 0.9: which screen is newer: on a slow network a picture can arrive after the words of the next page
 
 
 class LivePoint(BaseModel):
@@ -4809,6 +4818,7 @@ class LivePoint(BaseModel):
     say: str = ""
     spot: bool = False      # a place on the picture where the phone names no button
     voice: str = ""         # the helper speaks (1.28.5)
+    cid: str = ""           # 1.30.0: the page's own number of this tap: sent twice, it is still one
 
 
 class LiveAnswer(BaseModel):   # app v0.180: the person being helped
@@ -4862,9 +4872,9 @@ async def live_start(body: LiveStart | None = None, x_app_token: str = Header(de
     lid, key = secrets.token_urlsafe(12), secrets.token_urlsafe(18)
     LIVE[lid] = {"key": key, "app": body.app if body and body.app in _LIVE_APPS else _LIVE_APPS[0], "by": _hash(install_id), "created": now, "seen": now, "helper_seen": 0.0, "screen": None, "v": 0, "pics": {},
                  "voice": {}, "notes": 0, "answers": [], "answer": 0, "speaking": 0.0, "shown": 0,
-                 "points": [], "pt": 0, "ended": False, "pt_times": deque()}
+                 "points": [], "pt": 0, "ended": False, "pt_times": deque(), "cids": {}, "took": 0, "from": 0, "seq": 0}
     STATS["live_started"] += 1
-    return {"id": lid, "key": key, "url": PUBLIC_URL + "/live/" + lid, "ring": 1}   # ring: this page draws it itself (1.29.0)
+    return {"id": lid, "key": key, "url": PUBLIC_URL + "/live/" + lid, "ring": 1, "same": 1}   # ring: this page draws it itself (1.29.0); same: the picture need not come again for it
 
 
 @app.post("/live/{lid}/screen")
@@ -4877,22 +4887,32 @@ async def live_screen(lid: str, body: LiveScreen, x_app_token: str = Header(defa
     now = time.time(); s["seen"] = now
     if s["shown"] < body.shown <= s["pt"]:
         s["shown"] = body.shown
-    if isinstance(body.screen, dict):
-        s["screen"] = _live_clean_screen(body.screen); s["v"] += 1
+    if body.took > 0:
+        s["took"] = min(body.took, 120_000); STATS["live_up_" + ("quick" if s["took"] < 2000 else "slow" if s["took"] < _LIVE_SLOW else "very_slow")] += 1
+    late = 0 < body.seq <= s["seq"]   # a newer screen is here already
+    if isinstance(body.screen, dict) and not late:
+        s["seq"] = max(s["seq"], body.seq); s["screen"] = _live_clean_screen(body.screen); s["v"] += 1
         pic = None if s["screen"].get("private") else _live_picture(body.pic)
+        if body.coming and not body.pic and not s["screen"].get("private"):
+            s["screen"]["coming"] = True
+        kept = s["pics"].get(s["v"] - 1) if body.same and not body.pic and not s["screen"].get("private") else None
+        if body.same and not body.pic and not kept and not s["screen"].get("private"):   # it is gone (nobody looked for a while): the phone sends it again
+            return {"point": None, "helper": now - s["helper_seen"] < _LIVE_HERE, "again": 1}
         # The one before stays a moment: the helper's page may be about to ask for it. A screen with no picture: none at all.
-        s["pics"] = {**{k: p for k, p in s["pics"].items() if k == s["v"] - 1}, s["v"]: pic} if pic else {}
+        s["pics"] = {s["v"]: kept} if kept else {**{k: p for k, p in s["pics"].items() if k == s["v"] - 1}, s["v"]: pic} if pic else {}
+        if not kept:
+            s["from"] = s["v"]   # the screen this picture came with
         _live_pics_tidy(now)
         if pic:
             STATS["live_pictures"] += 1
-    elif body.wait > 0:
-        there = now - s["helper_seen"] < 8   # the helper came, or left: the phone is told at once too
-        await _live_wait(s, "seen", lambda: any(p["id"] > body.last_point for p in s["points"]) or (time.time() - s["helper_seen"] < 8) != there, body.wait)
+    elif body.wait > 0 and not late:
+        there = now - s["helper_seen"] < _LIVE_HERE   # the helper came, or left: the phone is told at once too
+        await _live_wait(s, "seen", lambda: any(p["id"] > body.last_point for p in s["points"]) or (time.time() - s["helper_seen"] < _LIVE_HERE) != there, body.wait)
         now = time.time()
         if s["ended"]:
             raise HTTPException(404, "This live help has ended.")
     newer = [p for p in s["points"] if p["id"] > body.last_point]
-    return {"point": newer[-1] if newer else None, "helper": now - s["helper_seen"] < 8}
+    return {"point": newer[-1] if newer else None, "helper": now - s["helper_seen"] < _LIVE_HERE}
 
 
 @app.post("/live/{lid}/end")
@@ -4934,7 +4954,7 @@ async def live_voice(lid: str, n: int):
 
 
 @app.get("/live/{lid}/view")
-async def live_view(lid: str, v: int = 0, wait: float = 0, a: int = -1, sh: int = -1, sp: int = -1):
+async def live_view(lid: str, v: int = 0, wait: float = 0, a: int = -1, sh: int = -1, sp: int = -1, p: int = -1):
     """The helper's page asks for the screen; with wait, the answer comes when there is a new one."""
     s = _live(lid)
     now = time.time(); s["helper_seen"] = now
@@ -4945,7 +4965,10 @@ async def live_view(lid: str, v: int = 0, wait: float = 0, a: int = -1, sh: int 
         if s["ended"]:
             raise HTTPException(404, "This live help has ended.")
         now = time.time(); s["helper_seen"] = now
-    return JSONResponse({"v": s["v"], "screen": s["screen"] if s["v"] != v else None, "phone_ago": int(now - s["seen"]),
+    # p (1.30.0): the picture this page has. A new one comes along in this answer: asking for it was one more trip, and it could be gone by then.
+    pic = s["pics"].get(s["v"]); new = s["v"] != v
+    img = "data:%s;base64,%s" % (pic[0], base64.b64encode(pic[1]).decode()) if pic and new and p >= 0 and p != s["from"] else ""
+    return JSONResponse({"v": s["v"], "screen": s["screen"] if new else None, "phone_ago": int(now - s["seen"]), **({"img": img, "from": s["from"] if pic else 0, "slow": int(s["took"] >= _LIVE_SLOW)} if p >= 0 else {}),
                          "pic": s["v"] if s["v"] in s["pics"] else 0, "answers": [x for x in s["answers"] if x["id"] > a] if a >= 0 else [],
                          "answer": s["answer"], "shown": s["shown"], "speaking": speaks()})
 
@@ -4953,16 +4976,25 @@ async def live_view(lid: str, v: int = 0, wait: float = 0, a: int = -1, sh: int 
 @app.get("/live/{lid}/pic/{n}")
 async def live_pic(lid: str, n: int):
     """One picture of their screen, for the helper's page. Never kept by a browser or anything on the way."""
-    p = _live(lid)["pics"].get(n)
+    s = _live(lid); s["helper_seen"] = time.time(); p = s["pics"].get(n)
     if not p:
         raise HTTPException(404, "That picture is gone.")
     from fastapi.responses import Response
     return Response(content=p[1], media_type=p[0], headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
 
+@app.post("/live/{lid}/left")
+async def live_left(lid: str):
+    """The helper closed the page: the phone is told at once, and sends nothing more."""
+    s = _live(lid); s["helper_seen"] = 0.0
+    return {"ok": True}
+
+
 @app.post("/live/{lid}/point")
 async def live_point(lid: str, body: LivePoint):
-    s = _live(lid)
+    s = _live(lid); cid = body.cid[:40]
+    if cid and cid in s["cids"]:   # the page heard nothing and sent it again: it did arrive
+        return {"ok": True, "id": s["cids"][cid]}
     now = time.time(); q = s["pt_times"]; _prune(q, 60, now)
     if len(q) >= 40:
         raise HTTPException(429, "Slow down a little.")
@@ -4985,6 +5017,8 @@ async def live_point(lid: str, body: LivePoint):
         if body.spot:
             p.update(spot=True, label="")
     s["points"] = (s["points"] + [p])[-10:]
+    if cid:
+        s["cids"] = {**{k: n for k, n in s["cids"].items() if n > p["id"] - 10}, cid: p["id"]}
     STATS["live_points"] += 1
     return {"ok": True, "id": p["id"]}
 
@@ -5005,8 +5039,8 @@ _LIVE_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta
 body{font:16px/1.4 system-ui,sans-serif;margin:0;color:var(--ink);background:radial-gradient(90% 40% at 0 0,var(--glow1),transparent),radial-gradient(80% 40% at 100% 22%,var(--glow2),transparent),var(--bg);position:fixed;left:0;right:0;top:var(--top,0);height:var(--vh,100%);display:flex;flex-direction:column;overflow:hidden}
 main{flex:1;min-height:0;display:flex;flex-direction:column;width:100%;max-width:1100px;margin:0 auto;padding:8px 10px 0}h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #top{display:flex;gap:8px;align-items:center;margin:0 0 8px}
-#st{flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;padding:0 4px}#st span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.2;font-size:14.5px;overflow-wrap:anywhere}#st.bad span{-webkit-line-clamp:3;font-size:13.5px}
-#st i{width:10px;height:10px;border-radius:5px;background:var(--off);flex:none}#st.on i{background:#1FA463}#st.bad i{background:#C2410C}
+#st{flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;padding:0 4px}#st span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.2;font-size:14.5px;overflow-wrap:anywhere}#st.bad span,#st.slow span{-webkit-line-clamp:3;font-size:13.5px}#st.slow span{font-size:13px;line-height:1.15;overflow-wrap:normal}
+#st i{width:10px;height:10px;border-radius:5px;background:var(--off);flex:none}#st.on i{background:#1FA463}#st.slow i{background:#E9A23B}#st.bad i{background:#C2410C}
 .seg{flex:none;display:flex;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:3px}
 .seg button{min-height:38px;padding:0 13px;border:0;border-radius:18px;background:none;color:var(--mute);font:600 14.5px system-ui}.seg button[aria-pressed=true]{background:var(--green);color:#fff}
 @media(prefers-color-scheme:dark){.seg button[aria-pressed=true]{color:#0E1416}}
@@ -5026,6 +5060,8 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;width:100%;max-width
 #play{display:flex;align-items:center;gap:7px;min-height:48px;padding:0 18px 0 14px;border:0;border-radius:24px;background:var(--green);color:#fff;font:700 15px system-ui}@media(prefers-color-scheme:dark){#play{color:#0E1416}}
 [hidden]{display:none!important}@media(prefers-reduced-motion:reduce){#rec b:before,#spk:before,.ring.wait{animation:none}}
 #ph.pic{border-width:4px;border-radius:20px;background:#000;cursor:pointer}#ph img{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-drag:none}
+.sk{position:absolute;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#C9D3CE;border-radius:6px;box-sizing:border-box}.sk.t{color:#fff;padding:0 6px;background:#ffffff12}.sk.c{padding:0;display:flex;align-items:center;justify-content:center}.sk.c svg{width:16px;height:16px}
+#ph.pic.sketch{background:#15191B}.co{position:absolute;left:50%;top:5px;transform:translateX(-50%);background:var(--gold,#E9A23B);color:#1F1A14;border-radius:14px;padding:4px 12px;font-size:12.5px;font-weight:600;white-space:nowrap;box-shadow:0 4px 14px #0007;pointer-events:none;z-index:2}
 .hit{position:absolute;background:none;border:0;padding:0;margin:0;border-radius:9px;cursor:pointer;-webkit-tap-highlight-color:transparent}@media(hover:hover){.hit:hover{background:#E9A23B22}}
 .sel{outline:3px solid var(--ring);outline-offset:1px;z-index:5}
 /* The ring, drawn here and not photographed: one, whole, and where the button is. wait: on its way to their phone */
@@ -5055,7 +5091,7 @@ button:focus-visible,input:focus-visible,.b:focus-visible{outline:3px solid var(
 <div id="spk" role="status" hidden>They are speaking to you. Please wait.</div><div id="say2"><button id="mic" type="button" aria-label="Speak to them">Speak</button><button id="key" type="button" aria-label="Type to them">Type</button><div id="q"></div></div><form id="f" hidden><button id="fx" type="button" aria-label="Close"></button><input id="say" maxlength="160" aria-label="Write to them" placeholder="Write to them"><button id="go">Send</button></form>
 <div id="rec" role="status" hidden><b id="rt">Speak now</b><button id="no" type="button">Cancel</button><button id="yes" type="button">Send</button></div></div><div id="ok" role="status"></div>
 <script>
-const ID = "__ID__"; let v = 0, screen = null, sel = "", list = false, over = false, shot = null, lost = 0, an = 0, seen = 0, sp = 0, last = 0, lastRing = false;
+const ID = "__ID__"; let v = 0, screen = null, sel = "", list = false, over = false, shot = null, from = 0, lost = 0, an = 0, seen = 0, sp = 0, last = 0, lastRing = false;
 const $ = i => document.getElementById(i), ph = $("ph"), ls = $("ls"), st = $("st");
 const key = it => it.t + "|" + it.x + "|" + it.y, typed = it => it.k === "box", sw = it => it.k === "on" || it.k === "off" || it.k === "switch";
 // ScreenGuide's own drawings, the same lines as in the app: every phone has its own emoji, and they looked like another app's (1.28.6)
@@ -5150,7 +5186,7 @@ function draw() {
 // The picture they chose to show: a tap on a button points at the button, a tap anywhere else at that place
 const SEE = $("see").textContent, SEEN = "A picture of their screen, each time it changes. Their passwords and money apps are never shown. Long numbers are painted over. They can stop at any time.";
 function picture(W, H) {
-  ph.appendChild(shot);
+  ph.classList.toggle("sketch", !shot); if (shot) ph.appendChild(shot); else sketch(W, H);
   screen.items.filter(it => it.k !== "text" && it.w * it.h < .25).sort((a, b) => b.w * b.h - a.w * a.h).forEach(it => {
     const d = document.createElement("button"), w = Math.max(24, it.w * W), h = Math.max(24, it.h * H); d.className = "hit";
     d.style.cssText = `left:${Math.min(it.x * W, W - w)}px;top:${Math.min(it.y * H, H - h)}px;width:${w}px;height:${h}px`; d.setAttribute("aria-label", short(name(it)) || (typed(it) ? "Box to type in" : sw(it) ? "Switch" : "Button"));
@@ -5163,9 +5199,18 @@ function picture(W, H) {
     point({t: "", n: "", k: "spot", x: (x - R) / W, y: (y - R) / H, w: 2 * R / W, h: 2 * R / H}, "");
   };
 }
+// Their network is slow and they opened a new page: its words where they are, to tap already, until the picture is there (1.30.0)
+function sketch(W, H) {
+  tidy(screen.items).filter(it => name(it) || it.k !== "text").forEach(it => {
+    const d = document.createElement("div"), w = Math.max(8, it.w * W), h = Math.max(11, it.h * H), px = Math.max(7, Math.min(12, h * .55)), icon = it.k === "tap" && w < 60 && pic(short(name(it))); d.className = "sk" + (it.k === "text" ? "" : " t"); d.setAttribute("aria-hidden", "true");
+    if (icon) { d.className += " c"; d.append(ico(icon)); } else d.textContent = short(name(it));
+    d.style.cssText = `left:${it.x * W}px;top:${it.y * H}px;width:${w}px;height:${h}px;line-height:${h}px;font-size:${px}px`; ph.appendChild(d);
+  });
+  const c = document.createElement("div"); c.className = "co"; c.textContent = "The picture is coming\u2026"; ph.appendChild(c);
+}
 // The picture and its buttons change together. A picture that does not come: their words, until the next one.
-async function load(n) {
-  const im = new Image(); im.alt = "Their screen"; im.draggable = false; im.src = "/live/" + ID + "/pic/" + n;
+async function load(img) {
+  const im = new Image(); im.alt = "Their screen"; im.draggable = false; im.src = img;
   try { await Promise.race([im.decode(), new Promise((_, no) => setTimeout(no, 15000))]); lost = 0; return im; } catch (e) { lost++; return null; }
 }
 // Their answer: a few words, or a voice note that plays by itself (and again with Listen)
@@ -5192,13 +5237,21 @@ $("mic").onclick = async () => {
   recAt = Date.now(); recShow(true); recTime(); recT = setInterval(recTime, 250); rec.start();
 };
 $("yes").onclick = () => recEnd(true); $("no").onclick = () => recEnd(false);
+// Whose network is slow: this page sees how long its own questions take, and their phone tells how long its pictures take (1.30.0)
+let slowAt = 0; const slow = () => Date.now() - slowAt < 30000;
+const ask = async (url, ms, o) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); try { const r = await fetch(url, {...o, signal: c.signal}), h = performance.now(), j = r.ok ? await r.json() : null; if (performance.now() - h > 2500) slowAt = Date.now(); return [r, j]; } finally { clearTimeout(t); } };
+// A tap that gets no answer is sent again, twice at most; the number says it is the same one
+async function send(body) {
+  const o = {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({...body, cid: ID.slice(0, 6) + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)})}, ms = 7000 + o.body.length / 5;
+  for (let i = 1; ; i++) { const t = performance.now(); try { const a = await ask("/live/" + ID + "/point", ms, o); if (performance.now() - t > 3000) slowAt = Date.now(); return a; } catch (e) { slowAt = Date.now(); if (i > 2 || over) throw e; ok("Slow network. Sending it again\u2026"); await new Promise(f => setTimeout(f, 700)); } }
+}
 async function point(it, say, voice) {
   if (over) return;
   if (it) { mine = {x: it.x, y: it.y, w: it.w, h: it.h, k: it.k, seen: false}; remark(); }
   const body = it ? {x: it.x, y: it.y, w: it.w, h: it.h, label: it.t || "", say, spot: it.k === "spot"} : {say, voice: voice || ""};
   try {
-    const r = await fetch("/live/" + ID + "/point", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
-    if (r.ok) { last = (await r.json()).id; lastRing = !!it; }
+    const [r, j] = await send(body);
+    if (r.ok) { last = j.id; lastRing = !!it; }
     if (it) { if (r.ok) mine.id = last; else { mine = null; remark(); } }
     ok(r.ok ? (it ? "The ring is on " + (name(it) ? "“" + some(short(name(it))) + "”" : typed(it) ? "the box to type in" : it.k === "spot" ? "that place" : "it") : voice ? "Your voice note is sent" : "Sent: “" + some(say) + "”") : r.status === 429 ? "Wait a moment, then try again." : "Could not send. Try again.");
   } catch (e) { if (it) { mine = null; remark(); } ok("No connection. Try again."); }
@@ -5215,22 +5268,22 @@ let fail = false;
 async function tick() {
   fail = false;
   try {
-    const r = await fetch("/live/" + ID + "/view?wait=8&v=" + v + "&a=" + an + "&sh=" + seen + "&sp=" + sp);
+    const [r, j] = await ask("/live/" + ID + "/view?wait=8&v=" + v + "&a=" + an + "&sh=" + seen + "&sp=" + sp + "&p=" + (shot ? from : 0), 30000);
     if (r.status === 404) { over = true; screen = shot = null; ph.className = "wait"; $("big").hidden = true; state("bad", "This live help has ended. Thank you for helping."); ph.style.height = ph.style.width = ""; ph.innerHTML = '<div class="pv">Live help has ended<small>Ask them to start it again if they need more help.</small></div>'; ph.hidden = false; ls.hidden = true; $("bar").hidden = true; return; }
     if (!r.ok) throw new Error("" + r.status);
-    const j = await r.json();
     (j.answers || []).forEach(answer); an = j.answer || 0; sp = j.speaking || 0; $("spk").hidden = !sp;   // the line at the top may be out of sight (the owner's test, 29 Dec)
     if ((j.shown || 0) !== seen) { seen = j.shown || 0; if (mine && seen >= mine.id) { mine.seen = true; remark(); } if (seen === last) ok(lastRing ? "✓ They see your ring" : "✓ They have it"); }   // told by their phone, before the next picture
     if (j.screen) {
-      const im = j.pic ? await load(j.pic) : null;
+      const im = !j.pic ? null : j.img ? await load(j.img) : j.from === from ? shot : await load("/live/" + ID + "/pic/" + j.pic);   // no img: only the ring or the words are new
       if (!j.pic || im || lost > 1) {   // a picture that is gone already: ask again, for the next one
-        if (j.v !== v) { sel = ""; if (mine && (mine.seen || !j.screen.clean)) mine = null; } screen = j.screen; shot = im; screen.pic = !!im; (screen.items || []).forEach(it => it.n = words(it.t || "")); v = j.v; $("see").textContent = im ? SEEN : SEE; draw();
+        if (j.v !== v) { sel = ""; if (mine && (mine.seen || !j.screen.clean)) mine = null; } screen = j.screen; shot = im; from = im ? j.from : 0; screen.pic = !!im || !!screen.coming; (screen.items || []).forEach(it => it.n = words(it.t || "")); v = j.v; $("see").textContent = im ? SEEN : SEE; draw();
       }
     }
-    if (j.phone_ago > 12) state("bad", "Their phone is not answering. Are they online?"); else if (!screen) state("", "Waiting for their screen…"); else if (sp) state("on", "They are speaking to you…"); else state("on", screen.private ? "Connected" : screen.app === "Home screen" ? "They are on their home screen" : "They are in " + (screen.app || "an app"));
+    if (j.phone_ago > 12) state("bad", "Their phone is not answering. Are they online?"); else if (!screen) state("", "Waiting for their screen…"); else if (sp) state("on", "They are speaking to you…"); else if (slow() || j.slow) state("slow", slow() ? "Your network is slow" : "Their network is slow"); else state("on", screen.private ? "Connected" : screen.app === "Home screen" ? "They are on their home screen" : "They are in " + (screen.app || "an app"));
   } catch (e) { fail = true; state("bad", "No connection. Trying again…"); }
   setTimeout(tick, fail ? 1500 : 80);
 }
+window.addEventListener("pagehide", () => { if (!over && navigator.sendBeacon) navigator.sendBeacon("/live/" + ID + "/left"); });
 const again = () => { room(); draw(); }; window.onresize = again; if (window.visualViewport) visualViewport.addEventListener("resize", again); again(); tick();
 </script></body></html>"""
 

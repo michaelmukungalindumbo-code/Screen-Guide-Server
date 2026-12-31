@@ -50,6 +50,12 @@ with TestClient(main.app) as c:   # runs the startup and shutdown hooks too
     assert c.post(at + "/answer", json={"key": live["key"], "voice": base64.b64encode(m4a).decode()}, headers=h).json() == {"ok": True}
     w = c.get(at + "/view", params={"v": 1, "a": 0, "sh": 0, "sp": 0}).json(); r = c.get(at + "/voice/%d" % w["answers"][0]["voice"]); assert r.content == m4a and r.headers["content-type"] == "audio/mp4"
     assert c.post(at + "/point", json={"voice": base64.b64encode(m4a).decode()}).status_code == 200 and c.post(at + "/point", json={"voice": "eA=="}).status_code == 400
+    # 1.30.0, a weak network: the picture comes with the answer, our own ring needs no new one, a tap sent twice is one tap, and the helper closes the page
+    w = c.get(at + "/view", params={"v": 0, "p": 0}).json(); assert base64.b64decode(w["img"].split(",")[1]) == jpg and w["img"].startswith("data:image/jpeg;base64,") and w["from"] == 1
+    assert c.post(at + "/screen", json={"key": live["key"], "screen": body["screen"], "same": True, "seq": 2, "took": 5000}, headers=h).json()["helper"] is True
+    w = c.get(at + "/view", params={"v": 1, "p": 1}).json(); assert (w["v"], w["pic"], w["img"], w["slow"]) == (2, 2, "", 1)
+    two = [c.post(at + "/point", json={"x": 0.5, "y": 0.8, "w": 0.1, "h": 0.05, "cid": "a1"}).json()["id"] for _ in range(2)]; assert two[0] == two[1]
+    assert c.post(at + "/left").json() == {"ok": True} and c.post(at + "/screen", json={"key": live["key"], "last_point": two[0]}, headers=h).json()["helper"] is False
     assert c.post(at + "/screen", json={**body, "key": "wrong"}, headers=h).status_code == 403
     c.post(at + "/screen", json={"key": live["key"], "screen": {"private": True, "app": "a bank"}}, headers=h); assert c.get(at + "/pic/1").status_code == 404 and c.get(at + "/view").json()["pic"] == 0
     c.post(at + "/end", json={"key": live["key"]}, headers=h); assert c.get(at + "/view").status_code == 404 and c.get(at).status_code == 404
