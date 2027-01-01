@@ -699,7 +699,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.30.0"
+SERVER_VERSION = "1.31.0"
 
 
 @app.get("/health")
@@ -4721,6 +4721,7 @@ async def admin_shares(key: str = "", promote: str = "", by: str = "", keywords:
 # answer, not with a question of its own; a helper whose line is slow is not "gone" (they were after 8 seconds, and everything began again); a tap
 # that got lost is sent again and still gives one ring (cid); and both sides are told whose network is slow (took).
 LIVE: dict = {}
+_LIVE_WHY = ("root", "windows", "picture", "moved", "ours", "unsteady", "nothing", "unread", "other", "error", "memory")   # why the phone had no picture of a page
 _LIVE_HERE, _LIVE_SLOW = 20, 4000   # seconds without a word from the helper's page before they count as gone; a picture that took so many ms: a slow network
 _LIVE_IDLE, _LIVE_MAX = 15 * 60, 2 * 3600
 _LIVE_PIC, _LIVE_PICS, _LIVE_AWAY = 300_000, 60_000_000, 60   # one picture; all of them together; seconds without the helper
@@ -4831,7 +4832,10 @@ class LiveAnswer(BaseModel):   # app v0.180: the person being helped
 def _live_clean_screen(sc: dict) -> dict:
     """What the helper page may show: app name, size, and up to 150 boxes of words. Long numbers are hidden."""
     if sc.get("private"):
-        return {"private": True, "app": str(sc.get("app", ""))[:40]}
+        # 1.31.0 (Ngeya 0.14): blind: not a private page, but one that the phone could not show; why is one of our own words, and only counted
+        if sc.get("blind"):
+            why = str(sc.get("why", "")); STATS["live_blind_" + (why if why in _LIVE_WHY else "other")] += 1
+        return {"private": True, "app": str(sc.get("app", ""))[:40], **({"blind": True} if sc.get("blind") else {})}
     items = []
     for it in (sc.get("items") or [])[:150]:
         try:
@@ -5081,6 +5085,7 @@ form{display:flex;gap:8px}input{flex:1;min-width:0;font:16px system-ui;padding:1
 #ok.top{bottom:auto;top:62px}
 #ok{position:fixed;left:50%;transform:translate(-50%,20px);bottom:84px;z-index:9;box-shadow:0 0 0 1px #ffffff2b,0 4px 14px #0006;background:#23282B;color:#fff;font-weight:600;font-size:15px;padding:11px 18px;border-radius:22px;opacity:0;transition:.18s;pointer-events:none;max-width:88%;width:max-content;text-align:center}#ok.up{opacity:1;transform:translate(-50%,0)}
 button:focus-visible,input:focus-visible,.b:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
+@media(hover:none){.hit:focus-visible{outline:0}}
 @media(prefers-reduced-motion:reduce){#ok{transition:none}}
 </style></head><body><main><h1>Help on their phone</h1>
 <div id="top"><div id="st" role="status"><i></i><span>Connecting…</span></div>
@@ -5144,8 +5149,9 @@ function draw() {
   if (!screen) { ph.style.height = ""; ph.innerHTML = '<div class="pv">Waiting for their screen…</div>'; ls.innerHTML = "<p>Waiting for their screen…</p>"; return; }
   if (screen.private) {
     const own = screen.app === "your own page", inside = screen.app === "ScreenGuide"; ph.style.height = "";
-    const d = document.createElement("div"); d.className = "pv"; d.textContent = own ? "You opened this link on the same phone" : inside ? "They are still in ScreenGuide" : "They are on a private screen";
-    const s = document.createElement("small"); s.textContent = own ? "Open it on another phone, or send it to someone you trust." : inside ? "You cannot see that app. Ask them to go to their home screen and open the app they need help with. Then you will see it here." : "You will see the next screen as soon as they open it."; d.appendChild(s);
+    const d = document.createElement("div"); d.className = "pv"; d.textContent = own ? "You opened this link on the same phone" : inside ? "They are still in ScreenGuide" : screen.blind ? "This page cannot be shown" : "They are on a private screen";
+    const s = document.createElement("small"); s.textContent = own ? "Open it on another phone, or send it to someone you trust." : inside ? "You cannot see that app. Ask them to go to their home screen and open the app they need help with. Then you will see it here." : screen.blind ? "Their phone did not let us see it. Ask them what is on it. You will see the next page as soon as they open it." : "You will see the next screen as soon as they open it."; d.appendChild(s);
+    if (screen.blind) { const b = document.createElement("button"); b.className = "ask"; b.textContent = "Ask what they see"; b.onclick = () => point(null, "I cannot see this page. Tap Speak or Type, and tell me what you see."); d.appendChild(b); }
     if (inside) { const b = document.createElement("button"); b.className = "ask"; b.textContent = "Ask them now"; b.onclick = () => point(null, "Please go to your home screen, and open the app you need help with."); d.appendChild(b); } (list ? ls : ph).appendChild(d); return;
   }
   const edge = screen.pic ? 8 : 12, ratio = screen.ratio || 2, all = size(ratio), W = all - edge, H = W * ratio; ph.style.width = all + "px"; ph.style.height = (H + edge) + "px";
