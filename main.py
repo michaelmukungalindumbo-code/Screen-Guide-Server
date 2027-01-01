@@ -699,7 +699,7 @@ async def _size_limit(request, call_next):
     return await call_next(request)
 
 
-SERVER_VERSION = "1.31.0"
+SERVER_VERSION = "1.32.0"
 
 
 @app.get("/health")
@@ -4861,6 +4861,10 @@ def _live_clean_screen(sc: dict) -> dict:
 
 # 1.28.9 (the owner, 29 and 30 Dec: live help as an app of its own): the page the helper opens names the app the other person has.
 _LIVE_APPS = ("ScreenGuide", "Ngeya")
+# 1.32.0 (the owner, 1 Jan, a picture of the message with the link: "Why is it still showing screen guide? Isn't it supposed to be an independent app"):
+# Ngeya's links have Ngeya's own web address, which passes everything on to this server (tapthere-tools/address in the app's repository). Links made
+# before still open at the old address, and an app that names no home here keeps the server's own.
+_LIVE_HOMES = {"Ngeya": "https://ngeya.pages.dev"}
 
 
 class LiveStart(BaseModel):
@@ -4878,7 +4882,7 @@ async def live_start(body: LiveStart | None = None, x_app_token: str = Header(de
                  "voice": {}, "notes": 0, "answers": [], "answer": 0, "speaking": 0.0, "shown": 0,
                  "points": [], "pt": 0, "ended": False, "pt_times": deque(), "cids": {}, "took": 0, "from": 0, "seq": 0}
     STATS["live_started"] += 1
-    return {"id": lid, "key": key, "url": PUBLIC_URL + "/live/" + lid, "ring": 1, "same": 1}   # ring: this page draws it itself (1.29.0); same: the picture need not come again for it
+    return {"id": lid, "key": key, "url": _LIVE_HOMES.get(LIVE[lid]["app"], PUBLIC_URL) + "/live/" + lid, "ring": 1, "same": 1}   # ring: this page draws it itself (1.29.0); same: the picture need not come again for it
 
 
 @app.post("/live/{lid}/screen")
@@ -5310,6 +5314,7 @@ async def live_privacy():
 <li><b>What is never shown.</b> Password and PIN screens, and the bank and mobile money apps Ngeya recognises. Long numbers and codes are hidden or painted over on your phone before anything is sent. Ngeya cannot do that for numbers inside a photo.</li>
 <li><b>Messages and voice notes</b> between you and your helper. Ngeya records only after you tap to speak, and sends it only when you tap Send.</li>
 <li><b>How it ends.</b> Tap Stop at any time. It also ends by itself. Everything is kept in the server's memory only while the help is on, and is then gone.</li>
+<li><b>How it travels.</b> Over the internet, encrypted, through the two companies that run our server and our web address: Render and Cloudflare.</li>
 </ul>
 <h2>Your helpers</h2>
 <p>If you choose a helper from your contacts, Ngeya gets only that person's name and number from your phone. They stay on your phone and are never sent to us. You can take a person off the list in the app.</p>
